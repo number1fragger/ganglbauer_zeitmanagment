@@ -22,7 +22,6 @@ Läuft im Browser auf PC, Tablet und Handy, ohne Installation auf den Geräten.
 7. [Was die App automatisch erledigt](#was-die-app-automatisch-erledigt)
 8. [Arbeitszeiten](#arbeitszeiten)
 9. [Häufige Fragen](#häufige-fragen)
-10. [Betrieb: Installation, Sicherung, Update](#betrieb-installation-sicherung-update)
 
 ---
 
@@ -283,31 +282,3 @@ nur ihre eigenen.
 Seine Aufträge bleiben als „Nicht zugeteilt“ erhalten, die erfassten Zeiten bleiben mit seinem
 Namen in der Auswertung, seine Abwesenheiten werden entfernt. Die App fragt vorher nach und
 verlangt zur Sicherheit die Eingabe des Benutzernamens.
-
----
-
-## Betrieb: Installation, Sicherung, Update
-
-Die Schritt-für-Schritt-Anleitung für den Server steht in **[DEPLOY.md](DEPLOY.md)**: Domain,
-HTTPS, Passwörter, erster Chef-Zugang, Cronjobs und Sicherung außer Haus. Kurzfassung mit Docker:
-
-```bash
-git clone https://github.com/number1fragger/ganglbauer_zeitmanagment.git /opt/werkstatt
-cd /opt/werkstatt
-./deploy/init-env.sh planung.ganglbauer.com
-docker compose up -d --build
-docker compose exec -u www-data backend php bin/console app:create-user p.hofer Peter Hofer --role=chef
-```
-
-| Aufgabe | Befehl im Ordner der App |
-| --- | --- |
-| Datenbank sichern | `./deploy/backup.sh` |
-| Sicherung zurückspielen | `./deploy/restore.sh <datei>` |
-| Update einspielen | `./deploy/backup.sh && git pull && docker compose up -d --build` |
-| Benutzer anlegen (ohne Browser) | `docker compose exec -u www-data backend php bin/console app:create-user <name> [Vorname Nachname] --role=<rolle>` |
-
-Rollen für den Befehl: `chef`, `sekretaerin`, `arbeiter`, `lehrling`, `uebersicht`. Beim
-Übersicht-Konto entfallen Vor- und Nachname.
-
-Die Datenbank wird beim Start automatisch auf den neuesten Stand gebracht. Bestehende Aufträge
-und Zeiten bleiben bei Updates erhalten.

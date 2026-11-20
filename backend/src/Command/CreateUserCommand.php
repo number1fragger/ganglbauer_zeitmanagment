@@ -36,7 +36,7 @@ final class CreateUserCommand extends Command
             ->addArgument('username', InputArgument::REQUIRED, 'Benutzername, z. B. p.hofer')
             ->addArgument('firstName', InputArgument::REQUIRED, 'Vorname')
             ->addArgument('lastName', InputArgument::REQUIRED, 'Nachname')
-            ->addOption('role', null, InputOption::VALUE_REQUIRED, 'chef, sekretaerin, arbeiter oder lehrling', UserRole::Worker->value);
+            ->addOption('role', null, InputOption::VALUE_REQUIRED, 'chef, sekretaerin, arbeiter, lehrling oder uebersicht', UserRole::Worker->value);
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int

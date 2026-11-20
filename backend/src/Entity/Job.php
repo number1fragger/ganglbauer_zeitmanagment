@@ -45,6 +45,9 @@ class Job
      */
     public const DEFAULT_SLOT_MINUTES = 60;
 
+    /** Restzeit einer begonnenen Arbeit, die schon laenger lief als geplant. */
+    public const MIN_REMAINING_MINUTES = 15;
+
     /** Obergrenze fuer eine angegebene Dauer (rund drei Monate Arbeitszeit). */
     public const MAX_WORK_MINUTES = 60 * 8 * 60;
 
@@ -203,7 +206,7 @@ class Job
     public function schedule(\DateTimeImmutable $startsAt, ?\DateTimeImmutable $endsAt = null): static
     {
         $startsAt = LocalTime::of($startsAt);
-        $endsAt = LocalTime::of($endsAt ?? self::defaultEndFor($startsAt, $this->plannedMinutes));
+        $endsAt = LocalTime::of($endsAt ?? self::defaultEndFor($startsAt, $this->getRemainingMinutes() ?? $this->plannedMinutes));
 
         if ($endsAt <= $startsAt) {
             throw new InvalidInputException('Das Ende des Termins muss nach dem Beginn liegen.');
@@ -274,6 +277,43 @@ class Job
         $this->endsAt = $this->endsAt?->modify(sprintf('%+d minutes', $minutes));
 
         return $this;
+    }
+
+    /**
+     * Verlaengert den Termin bis $end, wenn die Arbeit laenger dauert als
+     * geplant. Endet sie in einer Pause, gilt die Pause als belegt (Ende =
+     * Pausenende), damit danach nichts frueher eingeplant wird.
+     *
+     * @return bool ob sich das Ende geaendert hat
+     */
+    public function extendEndTo(\DateTimeImmutable $end): bool
+    {
+        $end = LocalTime::of($end);
+        $end = WorkingHours::breakAt($end, asEnd: true)[1] ?? $end;
+        if (null === $this->startsAt || null === $this->endsAt || $end <= $this->endsAt) {
+            return false;
+        }
+
+        $this->endsAt = $end;
+
+        return true;
+    }
+
+    /**
+     * Noch offene Arbeitszeit einer begonnenen Arbeit: geplante Stunden (sonst
+     * die Arbeitszeit des Termins) minus erfasste Zeit, mindestens
+     * MIN_REMAINING_MINUTES. Wird eine pausierte Arbeit verschoben, braucht
+     * der neue Termin nur noch so lange. null, solange nichts erfasst ist.
+     */
+    #[Groups(['job:read'])]
+    public function getRemainingMinutes(): ?int
+    {
+        $planned = $this->plannedMinutes ?? $this->getWorkMinutes();
+        if (null === $planned || 0 === $this->getActualSeconds()) {
+            return null;
+        }
+
+        return max(self::MIN_REMAINING_MINUTES, $planned - $this->getActualMinutes());
     }
 
     /** Kuerzt den Termin auf das tatsaechliche Ende (nach frueherem Abschluss). */

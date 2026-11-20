@@ -73,6 +73,13 @@ export const roles: { value: Role; label: string; color: string; description: st
     description:
       'Wie ein Arbeiter für eigene Aufträge. Kann Aufträgen zusätzlich als Lehrling zugeordnet werden – sieht diese im Kalender, die Zeiterfassung bleibt beim Zuständigen.',
   },
+  {
+    value: 'uebersicht',
+    label: 'Übersicht',
+    color: 'var(--muted)',
+    description:
+      'Nur anzeigen, z. B. ein Bildschirm in der Werkstatt: sieht alle Kalender und Aufgaben, kann nichts ändern und keine Zeit erfassen.',
+  },
 ]
 
 export function roleOf(role: Role | undefined) {
@@ -82,6 +89,7 @@ export function roleOf(role: Role | undefined) {
 /** Was jede Rolle darf – gespiegelt aus der Rechteprüfung im Backend. */
 export const permissions: { key: string; label: string; roles: Role[] }[] = [
   { key: 'plan', label: 'Planung', roles: ['chef', 'sekretaerin'] },
+  { key: 'view', label: 'Alle Kalender ansehen', roles: ['chef', 'sekretaerin', 'uebersicht'] },
   { key: 'own', label: 'Eigene Arbeiten', roles: ['chef', 'sekretaerin', 'arbeiter', 'lehrling'] },
   { key: 'time', label: 'Zeit ändern', roles: ['chef', 'sekretaerin', 'arbeiter', 'lehrling'] },
   { key: 'assist', label: 'Als Lehrling einteilbar', roles: ['lehrling'] },
@@ -92,6 +100,16 @@ export const permissions: { key: string; label: string; roles: Role[] }[] = [
 
 export function canPlan(role: Role | undefined): boolean {
   return role === 'chef' || role === 'sekretaerin'
+}
+
+/** Sieht alle Kalender und Aufgaben: die Planung und das Anzeige-Konto „Übersicht“. */
+export function canSeeAll(role: Role | undefined): boolean {
+  return canPlan(role) || role === 'uebersicht'
+}
+
+/** Bekommt selbst Arbeiten und erfasst Zeit (wie WorksInWorkshop im Backend). */
+export function worksInWorkshop(role: Role | undefined): boolean {
+  return role === 'sekretaerin' || role === 'arbeiter' || role === 'lehrling'
 }
 
 /** Nur Lehrlinge koennen einem Auftrag zusaetzlich zugeordnet werden (geprueft auch im Backend). */
@@ -115,16 +133,20 @@ export function isScheduled(job: Job): job is ScheduledJob {
   return job.startsAt !== null && job.endsAt !== null
 }
 
-/** Darf diese Arbeit per Drag & Drop verschoben werden? Begonnene/abgeschlossene nicht. */
+/**
+ * Darf diese Arbeit per Drag & Drop verschoben werden? Abgeschlossene und
+ * gerade laufende nicht; eine pausierte nur mit Rückfrage (nur die Restzeit
+ * wird eingeplant).
+ */
 export function isMovable(job: Job): boolean {
-  return !isDone(job) && !job.started
+  return !isDone(job) && !job.running
 }
 
 /** Darf der Benutzer die Arbeit starten bzw. fortsetzen? Nur der Zuständige. */
 export function canStart(job: Job, user: User | null): boolean {
   if (!user || isDone(job) || job.running) return false
   if (job.assignee) return job.assignee.id === user.id
-  return user.role !== 'chef'
+  return worksInWorkshop(user.role)
 }
 
 /** Pausieren/Abschließen: der Zuständige oder die Planung. */

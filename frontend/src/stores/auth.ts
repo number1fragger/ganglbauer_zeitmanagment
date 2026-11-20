@@ -4,7 +4,7 @@ import { authApi } from '@/api'
 import { configureHttp } from '@/api/http'
 import { loadWorkingHours } from '@/composables/useWorkingHours'
 import type { User } from '@/api/types'
-import { canPlan } from '@/utils/domain'
+import { canPlan, canSeeAll } from '@/utils/domain'
 import { useThemeStore } from './theme'
 
 const TOKEN_KEY = 'werkstatt_token'
@@ -24,6 +24,8 @@ export const useAuthStore = defineStore('auth', () => {
   const isAuthenticated = computed(() => token.value !== null)
   const role = computed(() => user.value?.role)
   const isPlanner = computed(() => canPlan(role.value))
+  /** Sieht alle Kalender und Aufgaben (Planung und Anzeige-Konto „Übersicht“). */
+  const seesAll = computed(() => canSeeAll(role.value))
   const isChef = computed(() => role.value === 'chef')
   /** Urlaub und persoenliche Termine verwalten: Chef und Sekretaerin. */
   const canManageAbsences = computed(() => canPlan(role.value))
@@ -62,6 +64,7 @@ export const useAuthStore = defineStore('auth', () => {
     isAuthenticated,
     role,
     isPlanner,
+    seesAll,
     isChef,
     canManageAbsences,
     login,

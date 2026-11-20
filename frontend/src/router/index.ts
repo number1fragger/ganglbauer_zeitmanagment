@@ -13,6 +13,12 @@ declare module 'vue-router' {
   }
 }
 
+/** Startseite nach der Anmeldung. */
+function homeFor(auth: ReturnType<typeof useAuthStore>): string {
+  if (auth.isPlanner) return 'dashboard'
+  return auth.seesAll ? 'planning' : 'my-work'
+}
+
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
@@ -21,8 +27,8 @@ const router = createRouter({
       path: '/',
       component: () => import('@/layouts/AppShell.vue'),
       children: [
-        // Startseite je Rolle: Planung -> Dashboard, Arbeiter -> eigene Arbeiten.
-        { path: '', name: 'home', redirect: () => ({ name: useAuthStore().isPlanner ? 'dashboard' : 'my-work' }) },
+        // Startseite je Rolle: Planung -> Dashboard, Uebersicht -> Kalender, Arbeiter -> eigene Arbeiten.
+        { path: '', name: 'home', redirect: () => ({ name: homeFor(useAuthStore()) }) },
         {
           path: 'dashboard',
           name: 'dashboard',
@@ -36,7 +42,12 @@ const router = createRouter({
           component: () => import('@/views/PlanningView.vue'),
         },
         { path: 'aufgaben', name: 'tasks', component: () => import('@/views/TasksView.vue') },
-        { path: 'meine-arbeit', name: 'my-work', component: () => import('@/views/MyWorkView.vue') },
+        {
+          path: 'meine-arbeit',
+          name: 'my-work',
+          component: () => import('@/views/MyWorkView.vue'),
+          meta: { roles: ['chef', 'sekretaerin', 'arbeiter', 'lehrling'] },
+        },
         {
           path: 'auswertung',
           name: 'report',

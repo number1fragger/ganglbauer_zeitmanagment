@@ -26,6 +26,7 @@ final class CloseStaleTimeEntriesCommand extends Command
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $output->writeln(sprintf('%d Arbeitsabschnitt(e) beendet.', $this->tracker->closeStale()));
+        $output->writeln(sprintf('%d überzogene Arbeit(en) verlängert.', \count($this->tracker->extendOverruns())));
 
         return Command::SUCCESS;
     }

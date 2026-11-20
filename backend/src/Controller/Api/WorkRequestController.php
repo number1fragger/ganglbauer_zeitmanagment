@@ -46,6 +46,9 @@ final class WorkRequestController extends AbstractApiController
     {
         \assert(null !== $input->neededAt);
         $user = $this->currentUser();
+        if (!$user->getRole()->worksInWorkshop()) {
+            throw $this->createAccessDeniedException('Arbeit anfordern können nur Mitarbeiter der Werkstatt.');
+        }
         $now = $this->clock->now();
 
         try {

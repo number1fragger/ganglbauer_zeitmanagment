@@ -221,17 +221,19 @@ export function layoutByWorker(segments: Segment[], workerOrder: number[]): Plac
 
 /**
  * Neues Ende beim Verschieben: die Dauer (Arbeitszeit) bleibt erhalten,
- * Pausen und Feierabend werden uebersprungen. Aufgaben ohne Termin bekommen
- * die Standardlaenge.
+ * Pausen und Feierabend werden uebersprungen. Eine begonnene Arbeit braucht
+ * nur noch ihre Restzeit (geplant minus erfasst). Aufgaben ohne Termin
+ * bekommen die geplanten Stunden bzw. die Standardlaenge.
  */
 export function endAfterMove(job: Job, startsAt: Date): Date {
   const config = workingHours.value
   const hasTimes = Boolean(job.startsAt && job.endsAt)
   const slotMinutes = hasTimes ? DEFAULT_SLOT_MINUTES : (job.plannedMinutes ?? DEFAULT_SLOT_MINUTES)
   const minutes =
-    job.startsAt && job.endsAt && config
+    job.remainingMinutes ??
+    (job.startsAt && job.endsAt && config
       ? durationMinutes(config, new Date(job.startsAt), new Date(job.endsAt))
-      : slotMinutes
+      : slotMinutes)
 
   if (config && minutes > 0) return endFor(config, startsAt, minutes)
   const clockMs =

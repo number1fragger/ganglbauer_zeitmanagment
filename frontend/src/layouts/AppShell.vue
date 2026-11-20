@@ -7,7 +7,7 @@ import PasswordDialog from '@/components/PasswordDialog.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useThemeStore } from '@/stores/theme'
-import { roleOf } from '@/utils/domain'
+import { roleOf, worksInWorkshop } from '@/utils/domain'
 import logoUrl from '../../images/Logo_ohne_Rand.png'
 import darkLogoUrl from '../../images/Logo_ohne_Rand_dark.png'
 
@@ -42,7 +42,7 @@ const items = computed<NavItem[]>(() =>
       name: 'my-work',
       label: 'Meine Arbeiten',
       icon: 'briefcase' as const,
-      show: auth.user?.role !== 'chef',
+      show: worksInWorkshop(auth.user?.role),
       mobile: true,
     },
     {

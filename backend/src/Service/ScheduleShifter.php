@@ -59,6 +59,44 @@ class ScheduleShifter
     }
 
     /**
+     * Eine Arbeit dauert laenger als geplant: ihr Termin endet jetzt spaeter
+     * als $previousEnd. Offene Arbeiten derselben Personen, die nach dem
+     * bisherigen Ende geplant waren und nun ueberschnitten werden, rutschen
+     * dahinter (aendert im Speicher). Gilt unabhaengig von der Einstellung
+     * "parallele Auftraege": geplant war ja nacheinander.
+     *
+     * @return list<Job> die verschobenen Arbeiten
+     */
+    public function pushAfterOverrun(Job $job, \DateTimeImmutable $previousEnd): array
+    {
+        $start = $job->getStartsAt();
+        $end = $job->getEndsAt();
+        if (null === $start || null === $end || $end <= $previousEnd || [] === $job->getPeople()) {
+            return [];
+        }
+
+        $grown = new Booking((int) $job->getId(), $start, $end, $this->personIds($job->getPeople()), true);
+        $bookings = [];
+        $byKey = [];
+        foreach ($this->jobs->findScheduledEndingAfter($start) as $other) {
+            if ($other === $job || [] === $other->getPeople()) {
+                continue;
+            }
+            // Was vor dem bisherigen Ende begann (auch bewusst parallel Geplantes), bleibt.
+            $bookings[] = $this->booking($other, $previousEnd);
+            $byKey[(int) $other->getId()] = $other;
+        }
+
+        $moved = [];
+        foreach ($this->solver->pushAfter($grown, $bookings, $this->absenceSlots($start))->moves as $key => $booking) {
+            (new PlannedMove($byKey[$key], $booking->start, $booking->end))->apply();
+            $moved[] = $byKey[$key];
+        }
+
+        return $moved;
+    }
+
+    /**
      * Plan fuer eine Arbeit mit dem angegebenen Termin (auch fuer noch nicht
      * gespeicherte, z. B. die Vorschau). $job ist die bestehende Arbeit, falls
      * es sie schon gibt – sie zaehlt dann nicht als fremde Buchung.

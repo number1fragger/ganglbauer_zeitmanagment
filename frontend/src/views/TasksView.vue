@@ -72,7 +72,7 @@ async function load(): Promise<void> {
 
 onMounted(async () => {
   void loadSchedulingSettings()
-  if (auth.isPlanner) {
+  if (auth.seesAll) {
     planningApi
       .overview()
       .then((o) => (workers.value = o.workers.map((w) => w.user)))
@@ -247,7 +247,7 @@ const filtered = computed(
     <PageHeader
       title="Aufgaben"
       :subtitle="
-        auth.isPlanner
+        auth.seesAll
           ? 'Alle Arbeiten – mit und ohne Termin'
           : 'Deine Arbeiten – mit und ohne Termin'
       "
@@ -271,7 +271,7 @@ const filtered = computed(
         />
       </label>
       <select
-        v-if="auth.isPlanner"
+        v-if="auth.seesAll"
         v-model="assignee"
         class="input"
         aria-label="Nach Arbeiter filtern"

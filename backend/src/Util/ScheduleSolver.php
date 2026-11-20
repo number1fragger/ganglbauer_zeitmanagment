@@ -78,8 +78,43 @@ final class ScheduleSolver
         }
 
         // 2. Folgende offene Buchungen rutschen nach hinten, wenn sie eine beruehrte ueberschneiden.
-        $touched = [$final];
-        $processed = [$final];
+        return new SolverPlan($moves + $this->cascade($final, $fixed, $open, $absences), null !== $blocker);
+    }
+
+    /**
+     * Eine Buchung ist laenger geworden (z. B. eine laufende Arbeit dauert
+     * laenger als geplant) und bleibt selbst, wo sie ist. Offene Buchungen
+     * ($bookings ohne fixed), die sie oder eine schon verschobene
+     * ueberschneiden, rutschen dahinter – Kaskade wie bei solve().
+     *
+     * @param list<Booking>     $bookings alle anderen Buchungen
+     * @param list<AbsenceSlot> $absences
+     */
+    public function pushAfter(Booking $grown, array $bookings, array $absences): SolverPlan
+    {
+        $fixed = array_values(array_filter($bookings, static fn (Booking $b): bool => $b->fixed));
+        $open = array_values(array_filter($bookings, static fn (Booking $b): bool => !$b->fixed));
+        usort($open, static fn (Booking $a, Booking $b): int => [$a->start, $a->key] <=> [$b->start, $b->key]);
+
+        return new SolverPlan($this->cascade($grown, [$grown, ...$fixed], $open, $absences));
+    }
+
+    /**
+     * Offene Buchungen (nach Beginn sortiert), die $first oder eine schon
+     * verschobene Buchung mit gemeinsamer Person ueberschneiden, rutschen
+     * auf den naechsten freien Platz dahinter.
+     *
+     * @param list<Booking>     $fixed
+     * @param list<Booking>     $open
+     * @param list<AbsenceSlot> $absences
+     *
+     * @return array<int, Booking> neue Zeiten je Key
+     */
+    private function cascade(Booking $first, array $fixed, array $open, array $absences): array
+    {
+        $moves = [];
+        $touched = [$first];
+        $processed = [$first];
         foreach ($open as $booking) {
             $touchedBlocker = $this->blocker($booking, $touched);
             if (null === $touchedBlocker) {
@@ -93,7 +128,7 @@ final class ScheduleSolver
             $processed[] = $moved;
         }
 
-        return new SolverPlan($moves, null !== $blocker);
+        return $moves;
     }
 
     /**

@@ -28,15 +28,24 @@ use Psr\Clock\ClockInterface;
  *    erzeugen.
  *  - Vergessene Abschnitte werden an der Kappungsgrenze beendet
  *    (siehe TimeEntry::autoCloseAt()).
+ *  - Beim ersten Start merkt sich die Arbeit ihre geplante Dauer (falls keine
+ *    angegeben war: die des Termins) – daraus ergibt sich die Restzeit.
+ *  - Dauert eine Arbeit laenger als geplant, waechst ihr Termin mit und die
+ *    danach geplanten Arbeiten derselben Personen rutschen nach hinten
+ *    (beim Pausieren/Abschliessen und laufend ueber extendOverruns()).
  *
  * Die Methoden speichern selbst (flush + commit).
  */
 class TimeTracker
 {
+    /** Eine laufende Arbeit wird in diesen Schritten verlaengert. */
+    private const OVERRUN_STEP_MINUTES = 15;
+
     public function __construct(
         private readonly TimeEntryRepository $entries,
         private readonly EntityManagerInterface $em,
         private readonly ClockInterface $clock,
+        private readonly ScheduleShifter $shifter,
     ) {
     }
 
@@ -68,6 +77,7 @@ class TimeTracker
                 $running->stop($now); // andere Arbeit wird pausiert
             }
 
+            $this->rememberPlannedMinutes($job);
             $this->em->persist(new TimeEntry($user, $job, $now));
             $job->markInProgress();
         });
@@ -80,7 +90,9 @@ class TimeTracker
     {
         $this->em->wrapInTransaction(function () use ($job): void {
             $this->em->refresh($job, LockMode::PESSIMISTIC_WRITE);
-            $this->stopRunningOf($job, $this->now());
+            $now = $this->now();
+            $this->stopRunningOf($job, $now);
+            $this->extend($job, $now);
         });
 
         return $job;
@@ -101,6 +113,7 @@ class TimeTracker
 
             $now = $this->now();
             $this->stopRunningOf($job, $now);
+            $this->extend($job, $now);
             $job->complete($now);
         });
 
@@ -149,6 +162,59 @@ class TimeTracker
 
             return $closed;
         });
+    }
+
+    /**
+     * Laufende Arbeiten, deren Termin schon vorbei ist, bis zur naechsten
+     * Viertelstunde verlaengern; danach geplante Arbeiten rutschen nach
+     * hinten. Aufgerufen beim Laden des Kalenders und per Cronjob.
+     *
+     * @return list<Job> die verlaengerten Arbeiten
+     */
+    public function extendOverruns(): array
+    {
+        $now = $this->now();
+        $until = $this->nextStep($now);
+        $extended = [];
+        foreach ($this->entries->findAllRunning() as $entry) {
+            $job = $entry->getJob();
+            $end = $job->getEndsAt();
+            if (null !== $end && $now >= $end && !$entry->closeIfStale($now) && !\in_array($job, $extended, true)) {
+                $this->extend($job, $until);
+                $extended[] = $job;
+            }
+        }
+        if ([] !== $extended) {
+            $this->em->flush();
+        }
+
+        return $extended;
+    }
+
+    /** Termin bis $until verlaengern und Folgearbeiten nach hinten schieben. */
+    private function extend(Job $job, \DateTimeImmutable $until): void
+    {
+        $previousEnd = $job->getEndsAt();
+        if (null !== $previousEnd && $job->extendEndTo($until)) {
+            $this->shifter->pushAfterOverrun($job, $previousEnd);
+        }
+    }
+
+    /** Ohne angegebene Dauer gilt beim ersten Start die des Termins. */
+    private function rememberPlannedMinutes(Job $job): void
+    {
+        $minutes = $job->getWorkMinutes();
+        if (null === $job->getPlannedMinutes() && null !== $minutes && 0 === $job->getActualSeconds()) {
+            $job->setPlannedMinutes(min(Job::MAX_WORK_MINUTES, max(1, $minutes)));
+        }
+    }
+
+    /** Naechste volle Viertelstunde nach $now (immer spaeter als $now). */
+    private function nextStep(\DateTimeImmutable $now): \DateTimeImmutable
+    {
+        $step = self::OVERRUN_STEP_MINUTES * 60;
+
+        return $now->setTimestamp(intdiv($now->getTimestamp(), $step) * $step + $step);
     }
 
     private function stopRunningOf(Job $job, \DateTimeImmutable $now): void

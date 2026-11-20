@@ -9,9 +9,10 @@ const MIN_MINUTES = 15
 const PAD = 3
 
 /**
- * Termin verlaengern bzw. verkuerzen durch Ziehen am oberen oder unteren Rand.
- * Gilt fuer den Tag, an dem gezogen wird (15-Minuten-Raster); ueber mehrere
- * Tage geht es im Auftrag selbst. Esc bricht ab.
+ * Termin verlaengern bzw. verkuerzen durch Ziehen am oberen oder unteren Rand
+ * (15-Minuten-Raster). Der untere Rand laesst sich auch nach rechts auf einen
+ * spaeteren Tag ziehen – der Auftrag geht dann ueber mehrere Tage. Der obere
+ * Rand bleibt am Tag, an dem gezogen wird. Esc bricht ab.
  */
 export const resize = reactive({
   job: null as Job | null,
@@ -61,11 +62,16 @@ function onMove(event: PointerEvent): void {
   if (!resize.active && Math.abs(event.clientY - originY) < 3) return
   resize.active = true
 
-  const rect = column.getBoundingClientRect()
+  // Unterer Rand: die Spalte unter dem Zeiger zaehlt, auch ein spaeterer Tag.
+  const target = resize.edge === 'end' ? (columnAt(event) ?? column) : column
+  const targetDay = target === column ? day : fromDateKey(target.dataset.dropDay)
+  if (!targetDay || targetDay < startOfDay(new Date(job.startsAt))) return
+
+  const rect = target.getBoundingClientRect()
   const rawMinutes = ((event.clientY - rect.top - PAD) / HOUR_PX) * 60
   const maxMinutes = (gridEndHour() - gridStartHour()) * 60
   const minutes = Math.min(Math.max(Math.round(rawMinutes / SNAP) * SNAP, 0), maxMinutes)
-  const moment = startOfDay(day)
+  const moment = startOfDay(targetDay)
   moment.setHours(gridStartHour(), minutes)
 
   const start = new Date(job.startsAt)
@@ -78,6 +84,15 @@ function onMove(event: PointerEvent): void {
   // Rand in der Mittagspause: an den Pausenrand legen (wie das Backend).
   resize.startsAt = startsAt
   resize.endsAt = endsAt
+}
+
+/** Kalenderspalte (ein Tag) unter dem Zeiger – auch unter dem gezogenen Auftrag. */
+function columnAt(event: PointerEvent): HTMLElement | null {
+  for (const element of document.elementsFromPoint(event.clientX, event.clientY)) {
+    const found = element.closest<HTMLElement>('[data-drop-day]')
+    if (found) return found
+  }
+  return null
 }
 
 function onUp(): void {

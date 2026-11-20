@@ -123,6 +123,17 @@ watch(
 )
 
 const scheduleLocked = computed(() => done.value || (started.value && !form.unlockSchedule))
+
+/** Begonnene Arbeit neu terminieren: vorgeschlagen wird nur noch die Restzeit. */
+watch(
+  () => form.unlockSchedule,
+  (unlocked) => {
+    const rest = current.value?.remainingMinutes
+    if (!unlocked || !rest || !form.startsAt) return
+    form.durationHours = toHours(rest)
+    onDurationChange()
+  },
+)
 const error = ref('')
 const busy = ref(false)
 

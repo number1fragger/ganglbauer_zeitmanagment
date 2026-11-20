@@ -19,6 +19,18 @@ Das Aussehen folgt dem Figma-Entwurf „Werkstatt-Planungs-App“.
 | Sekretärin  |    ✓    |        ✓        |      ✓      |            –            |       ✓       |     ✓      |    –     |
 | Arbeiter    |    –    |        ✓        | ✓ (eigene)  |            –            |       –       |     –      |    –     |
 | Lehrling    |    –    |        ✓        | ✓ (eigene)  |            ✓            |       –       |     –      |    –     |
+| Übersicht   |    –    |        –        |      –      |            –            |       –       |     –      |    –     |
+
+- **Übersicht** (`uebersicht`, `ROLE_UEBERSICHT`): reines Anzeige-Konto, z. B. für einen Bildschirm
+  in der Werkstatt. Sieht alle Kalender, Aufgaben und Abwesenheiten (ohne interne Notizen), kann nichts
+  ändern und keine Zeit erfassen. Demo-Konto: `werkstatt` / `werkstatt`.
+- **Begonnene Arbeiten:** Beim ersten Start merkt sich ein Auftrag seine geplante Dauer. Wird er
+  pausiert und verschoben, wird nur noch die Restzeit (geplant minus erfasst) eingeplant. Dauert eine
+  laufende Arbeit länger als geplant, wächst ihr Termin in Viertelstunden mit, und die danach geplanten
+  Aufträge derselben Person rutschen nach hinten (beim Laden des Kalenders, beim Pausieren/Abschließen
+  und per Cronjob `app:time:close-stale`).
+- **Länger ziehen über mehrere Tage:** Der untere Rand eines Termins lässt sich in der Wochenansicht
+  nach rechts auf einen späteren Tag ziehen.
 
 Arbeiter starten, pausieren und schließen ihre eigenen Arbeiten ab; Planung (anlegen, verschieben,
 Umplanung anwenden, Abwesenheiten eintragen) bleibt Sekretärin und Chef vorbehalten.

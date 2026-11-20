@@ -63,10 +63,11 @@ final class AbsenceController extends AbstractApiController
             throw new BadRequestHttpException('Bitte einen gültigen Zeitraum (from, to) angeben.');
         }
 
-        $manager = $this->isGranted('ROLE_SEKRETAERIN');
-        $users = $manager ? null : [$this->currentUser()];
+        // Alle sehen: Planung und Uebersicht; interne Notizen nur die Planung.
+        $users = $this->isGranted('ROLE_UEBERSICHT') ? null : [$this->currentUser()];
+        $groups = $this->isGranted('ROLE_SEKRETAERIN') ? self::DETAIL_GROUPS : self::GROUPS;
 
-        return $this->serialized($this->absences->findInRange($from, $to, $users), $manager ? self::DETAIL_GROUPS : self::GROUPS);
+        return $this->serialized($this->absences->findInRange($from, $to, $users), $groups);
     }
 
     #[Route('/{id}', name: 'api_absences_show', methods: ['GET'], requirements: ['id' => '\d+'])]

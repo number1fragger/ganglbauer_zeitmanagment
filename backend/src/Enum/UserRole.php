@@ -9,6 +9,9 @@ namespace App\Enum;
  * Die Sekretaerin hiess frueher "Vorarbeiter" (Wert "vorarbeiter"); die
  * Migration Version20261016090000 hat bestehende Zuordnungen umgestellt,
  * die Rechte sind unveraendert.
+ *
+ * "Uebersicht" ist ein reines Anzeige-Konto (z. B. ein Bildschirm in der
+ * Werkstatt): sieht alle Kalender und Aufgaben, kann nichts aendern.
  */
 enum UserRole: string
 {
@@ -16,6 +19,7 @@ enum UserRole: string
     case Secretary = 'sekretaerin';
     case Worker = 'arbeiter';
     case Apprentice = 'lehrling';
+    case Viewer = 'uebersicht';
 
     public function securityRole(): string
     {
@@ -24,6 +28,7 @@ enum UserRole: string
             self::Secretary => 'ROLE_SEKRETAERIN',
             self::Worker => 'ROLE_ARBEITER',
             self::Apprentice => 'ROLE_LEHRLING',
+            self::Viewer => 'ROLE_UEBERSICHT',
         };
     }
 
@@ -34,13 +39,14 @@ enum UserRole: string
             self::Secretary => 'Sekretärin',
             self::Worker => 'Arbeiter',
             self::Apprentice => 'Lehrling',
+            self::Viewer => 'Übersicht',
         };
     }
 
-    /** Alle ausser dem Chef bekommen selbst Arbeiten zugeteilt und haben eine Spalte im Kalender. */
+    /** Sekretaerin, Arbeiter und Lehrling bekommen selbst Arbeiten zugeteilt und haben eine Spalte im Kalender. */
     public function worksInWorkshop(): bool
     {
-        return self::Chef !== $this;
+        return \in_array($this, [self::Secretary, self::Worker, self::Apprentice], true);
     }
 
     /** Nur Lehrlinge koennen einem Auftrag zusaetzlich als Unterstuetzung zugeordnet werden. */

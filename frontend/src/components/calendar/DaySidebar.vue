@@ -7,7 +7,7 @@ import PriorityLegend from '../PriorityLegend.vue'
 /** Wer innerhalb eines Tages frei wird, braucht bald neue Arbeit. */
 const soon = (availableFrom: string) => new Date(availableFrom).getTime() - Date.now() < DAY_MS
 
-const props = defineProps<{ overview: Overview }>()
+const props = defineProps<{ overview: Overview; canPlan?: boolean }>()
 defineEmits<{ assign: [request: Overview['requests'][number]]; openJob: [id: number] }>()
 
 const capacity = computed(() =>
@@ -46,7 +46,13 @@ const openText = (worker: Overview['workers'][number]) =>
             <strong>{{ request.user.fullName }}</strong>
             <span class="request__when">braucht Arbeit: {{ describeSlot(new Date(request.neededAt)) }}</span>
           </span>
-          <button class="btn btn--primary request__assign" @click="$emit('assign', request)">zuteilen</button>
+          <button
+            v-if="canPlan"
+            class="btn btn--primary request__assign"
+            @click="$emit('assign', request)"
+          >
+            zuteilen
+          </button>
         </li>
       </ul>
       <p v-else class="empty sidebar__empty">Gerade wartet niemand auf neue Arbeit.</p>

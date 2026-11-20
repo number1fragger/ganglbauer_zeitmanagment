@@ -20,6 +20,7 @@ import JobDialog from '@/components/JobDialog.vue'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { confirmAction } from '@/composables/useConfirm'
 import { drag } from '@/composables/useJobDrag'
+import { resize } from '@/composables/useJobResize'
 import {
   loadSchedulingSettings,
   overlapsAreConflicts,
@@ -30,6 +31,7 @@ import { endAfterMove, type MoveEvent, type ResizeEvent } from '@/utils/calendar
 import { findConflicts, isMovable, listConflicts } from '@/utils/domain'
 import {
   addDays,
+  formatDuration,
   formatLongDate,
   formatHours,
   formatMonth,
@@ -37,6 +39,7 @@ import {
   formatTime,
   fromDateKey,
   isoWeek,
+  sameDay,
   startOfDay,
   startOfMonth,
   startOfWeek,
@@ -78,9 +81,9 @@ function show(nextMode: Mode, date: Date): void {
 
 // ---- Mitarbeiter-Kalender -------------------------------------------------
 
-/** Gewaehlter Mitarbeiter (nur Planer); steht in der URL (?mitarbeiter=<id>). null = alle. */
+/** Gewaehlter Mitarbeiter (Planung und Uebersicht); steht in der URL (?mitarbeiter=<id>). null = alle. */
 const selectedWorkerId = computed<number | null>(() => {
-  if (!auth.isPlanner) return null
+  if (!auth.seesAll) return null
   const id = Number(route.query.mitarbeiter)
   return Number.isInteger(id) && id > 0 ? id : null
 })
@@ -140,10 +143,18 @@ const workerRefs = computed(() => workers.value.map((w) => w.user))
 const involves = (job: Job, id: number) => job.assignee?.id === id || job.apprentice?.id === id
 
 /** Angezeigte Auftraege/Abwesenheiten: alle oder nur die des gewaehlten Mitarbeiters. */
+/** Waehrend am Rand gezogen wird: der Auftrag mit den neuen Zeiten – auch auf weiteren Tagen sichtbar. */
+const liveJobs = computed(() => {
+  const { job, active, startsAt, endsAt } = resize
+  if (!active || !job || !startsAt || !endsAt) return jobs.value
+  return jobs.value.map((item) =>
+    item.id === job.id ? { ...item, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() } : item,
+  )
+})
 const shownJobs = computed(() =>
   selectedWorkerId.value === null
-    ? jobs.value
-    : jobs.value.filter((job) => involves(job, selectedWorkerId.value!)),
+    ? liveJobs.value
+    : liveJobs.value.filter((job) => involves(job, selectedWorkerId.value!)),
 )
 const shownAbsences = computed(() =>
   selectedWorkerId.value === null
@@ -244,7 +255,7 @@ async function load(): Promise<void> {
   try {
     const [nextJobs, nextOverview, board, nextAbsences] = await Promise.all([
       jobsApi.inRange(range.value.from, range.value.to),
-      auth.isPlanner ? planningApi.overview() : Promise.resolve(workerOverview()),
+      auth.seesAll ? planningApi.overview() : Promise.resolve(workerOverview()),
       jobsApi.board({ doneDays: 0 }),
       absencesApi.inRange(range.value.from, range.value.to),
     ])
@@ -404,14 +415,31 @@ async function closeAndReload(): Promise<void> {
 // ---- Einplanen per Drag & Drop ------------------------------------------------
 
 /**
+ * Eine pausierte, schon begonnene Arbeit wird nur nach Rueckfrage verschoben
+ * oder in der Laenge geaendert – eingeplant wird dann nur noch die Restzeit.
+ */
+async function confirmStartedChange(job: Job): Promise<boolean> {
+  if (!job.started) return true
+  const rest = job.remainingMinutes
+    ? ` Eingeplant wird nur noch die Restzeit von ${formatDuration(job.remainingMinutes * 60)}.`
+    : ''
+  return confirmAction({
+    title: 'Begonnene Arbeit ändern?',
+    message: `An „${job.title}“ wurde schon ${formatDuration(job.actualSeconds)} gearbeitet.${rest}`,
+    confirmLabel: 'Ändern',
+  })
+}
+
+/**
  * Drag & Drop: aus der To-do-Liste einplanen, im Kalender verschieben oder
- * zurueck in die To-do-Liste ziehen. Begonnene und abgeschlossene Arbeiten
- * lassen sich im Kalender nicht ziehen (isMovable). Einplanen startet keine
- * Zeiterfassung; Ausplanen loescht keine.
+ * zurueck in die To-do-Liste ziehen. Abgeschlossene und gerade laufende
+ * Arbeiten lassen sich nicht ziehen (isMovable), pausierte nur mit
+ * Rueckfrage. Einplanen startet keine Zeiterfassung; Ausplanen loescht keine.
  */
 async function moveJob(event: MoveEvent): Promise<void> {
   const { job } = event
   if (!auth.isPlanner || !isMovable(job)) return
+  if (!(await confirmStartedChange(job))) return
 
   if (event.kind === 'unschedule') {
     jobs.value = jobs.value.filter((item) => item.id !== job.id)
@@ -451,6 +479,7 @@ async function moveJob(event: MoveEvent): Promise<void> {
       endsAt: moved.endsAt,
       assigneeId,
       changeAssignee,
+      confirmStartedChange: job.started,
     })
     applyShifted(saved.shifted)
     toastSaved(
@@ -471,6 +500,10 @@ async function moveJob(event: MoveEvent): Promise<void> {
 async function resizeJob(event: ResizeEvent): Promise<void> {
   const { job, startsAt, endsAt } = event
   if (!auth.isPlanner || !isMovable(job)) return
+  if (!(await confirmStartedChange(job))) {
+    await load()
+    return
+  }
 
   jobs.value = jobs.value.map((item) =>
     item.id === job.id
@@ -482,11 +515,14 @@ async function resizeJob(event: ResizeEvent): Promise<void> {
     const saved = await jobsApi.schedule(job.id, {
       startsAt: startsAt.toISOString(),
       endsAt: endsAt.toISOString(),
+      confirmStartedChange: job.started,
     })
     applyShifted(saved.shifted)
     const duration = saved.workMinutes ? ` (${formatHours(saved.workMinutes)} Arbeitszeit)` : ''
     toastSaved(
-      `„${job.title}“: ${formatTime(startsAt)} – ${formatTime(endsAt)} Uhr${duration}.`,
+      sameDay(startsAt, endsAt)
+        ? `„${job.title}“: ${formatTime(startsAt)} – ${formatTime(endsAt)} Uhr${duration}.`
+        : `„${job.title}“: ${formatDayTime(startsAt)} – ${formatDayTime(endsAt)} Uhr${duration}.`,
       saved.warnings,
     )
   } catch (e) {
@@ -495,7 +531,7 @@ async function resizeJob(event: ResizeEvent): Promise<void> {
   await load()
 }
 
-const showRightPanel = computed(() => isDesktop.value && mode.value !== 'monat' && auth.isPlanner)
+const showRightPanel = computed(() => isDesktop.value && mode.value !== 'monat' && auth.seesAll)
 
 // ---- Tastenkuerzel ---------------------------------------------------------
 
@@ -591,7 +627,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
             {{ m.label }}
           </button>
         </div>
-        <label v-if="auth.isPlanner && workerRefs.length" class="toolbar__select">
+        <label v-if="auth.seesAll && workerRefs.length" class="toolbar__select">
           <span class="toolbar__select-label">Kalender:</span>
           <select
             class="input"
@@ -683,7 +719,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
       >
         <TodoSidebar
           :jobs="todos"
-          :workers="auth.isPlanner ? workerRefs : []"
+          :workers="auth.seesAll ? workerRefs : []"
           :can-plan="auth.isPlanner"
           :drop-hint="dropHint"
           @open="openJob"
@@ -697,6 +733,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
           <DaySidebar
             v-if="mode === 'tag'"
             :overview="overview"
+            :can-plan="auth.isPlanner"
             @assign="assignRequest"
             @open-job="openJobById"
           />

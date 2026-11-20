@@ -1,4 +1,4 @@
-export type Role = 'chef' | 'sekretaerin' | 'arbeiter' | 'lehrling'
+export type Role = 'chef' | 'sekretaerin' | 'arbeiter' | 'lehrling' | 'uebersicht'
 export type Priority = 'hoch' | 'mittel' | 'nieder'
 export type JobStatus = 'offen' | 'in_arbeit' | 'erledigt'
 
@@ -52,6 +52,8 @@ export interface Job {
   workMinutes: number | null
   /** Geplanter Zeitaufwand in Minuten (auch ohne Termin) */
   plannedMinutes: number | null
+  /** Begonnene Arbeit: noch offene Arbeitszeit (geplant minus erfasst), sonst null */
+  remainingMinutes: number | null
   assignee: UserRef | null
   /** Optional: Lehrling als zusaetzliche Unterstuetzung */
   apprentice: UserRef | null

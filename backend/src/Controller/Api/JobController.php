@@ -63,8 +63,9 @@ final class JobController extends AbstractApiController
      * Lehrlinge sehen nur die eigenen (zustaendig oder als Lehrling dabei).
      */
     #[Route('', name: 'api_jobs_list', methods: ['GET'])]
-    public function list(Request $request): JsonResponse
+    public function list(Request $request, TimeTracker $tracker): JsonResponse
     {
+        $tracker->extendOverruns(); // ueberzogene laufende Arbeiten zuerst nachziehen
         $from = $this->parseDate($request->query->getString('from'), 'from');
         $to = $this->parseDate($request->query->getString('to'), 'to');
 
@@ -72,7 +73,7 @@ final class JobController extends AbstractApiController
             throw new BadRequestHttpException('Bitte einen gültigen Zeitraum (from, to) angeben.');
         }
 
-        $assignee = $this->isGranted('ROLE_SEKRETAERIN') ? null : $this->currentUser();
+        $assignee = $this->isGranted('ROLE_UEBERSICHT') ? null : $this->currentUser();
 
         return $this->serialized($this->jobs->findInRange($from, $to, $assignee), self::GROUPS);
     }
@@ -82,10 +83,11 @@ final class JobController extends AbstractApiController
      * Termin) plus kuerzlich abgeschlossene. Filter: ?assignee=&priority=&q=&doneDays=
      */
     #[Route('/board', name: 'api_jobs_board', methods: ['GET'])]
-    public function board(Request $request): JsonResponse
+    public function board(Request $request, TimeTracker $tracker): JsonResponse
     {
+        $tracker->extendOverruns();
         $assignee = null;
-        if (!$this->isGranted('ROLE_SEKRETAERIN')) {
+        if (!$this->isGranted('ROLE_UEBERSICHT')) {
             $assignee = $this->currentUser();
         } elseif ($request->query->has('assignee') && '' !== $request->query->getString('assignee')) {
             $assignee = $this->users->find($request->query->getInt('assignee'))
@@ -104,8 +106,10 @@ final class JobController extends AbstractApiController
 
     /** "Meine Arbeiten": alles Offene des angemeldeten Arbeiters plus heute Erledigtes. */
     #[Route('/mine', name: 'api_jobs_mine', methods: ['GET'])]
-    public function mine(): JsonResponse
+    public function mine(TimeTracker $tracker): JsonResponse
     {
+        $tracker->extendOverruns();
+
         return $this->serialized($this->jobs->findMine($this->currentUser(), new \DateTimeImmutable('today')), self::GROUPS);
     }
 
@@ -254,7 +258,7 @@ final class JobController extends AbstractApiController
             $job->setAssignee($assignee);
         }
 
-        $endsAt = $this->resolveEnd($input->startsAt, $input->endsAt, $input->durationMinutes, $job->getPlannedMinutes());
+        $endsAt = $this->resolveEnd($input->startsAt, $input->endsAt, $input->durationMinutes, $job->getRemainingMinutes() ?? $job->getPlannedMinutes());
         $this->guardSchedule($job, $input->startsAt, $endsAt, $input->confirmStartedChange);
         $job->schedule($input->startsAt, $endsAt);
         $shift = $this->shiftOverlaps($job);

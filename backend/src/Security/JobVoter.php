@@ -10,8 +10,8 @@ use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 
 /**
- * Wer planen darf (Sekretaerin, Chef), darf alles bei allen Arbeiten.
- * Sonst gilt:
+ * Wer planen darf (Sekretaerin, Chef), darf alles bei allen Arbeiten; die
+ * Rolle "Uebersicht" darf alle ansehen, aber nichts daran tun. Sonst gilt:
  *  - VIEW: ansehen duerfen die zustaendige Person und ein eingetragener Lehrling.
  *  - WORK: Zeit erfassen, pausieren, abschliessen nur die zustaendige Person –
  *    ein Lehrling unterstuetzt, die Verantwortung bleibt beim Zustaendigen.
@@ -43,7 +43,7 @@ final class JobVoter extends Voter
             return false;
         }
 
-        if ($this->decisions->decide($token, ['ROLE_SEKRETAERIN'])) {
+        if ($this->decisions->decide($token, [self::VIEW === $attribute ? 'ROLE_UEBERSICHT' : 'ROLE_SEKRETAERIN'])) {
             return true;
         }
 

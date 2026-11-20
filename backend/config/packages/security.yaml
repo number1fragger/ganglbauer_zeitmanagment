@@ -11,9 +11,10 @@ security:
     # Chef darf alles, was die Sekretaerin darf (Planung, Abwesenheiten, Auswertung),
     # und die alles, was ein Arbeiter darf. Lehrlinge haben eigene, engere Rechte:
     # eigene Arbeiten plus die Auftraege, bei denen sie als Lehrling eingetragen sind.
+    # ROLE_UEBERSICHT = alle Kalender und Aufgaben ansehen (auch ein reines Anzeige-Konto).
     role_hierarchy:
         ROLE_CHEF: [ROLE_SEKRETAERIN]
-        ROLE_SEKRETAERIN: [ROLE_ARBEITER]
+        ROLE_SEKRETAERIN: [ROLE_ARBEITER, ROLE_UEBERSICHT]
 
     firewalls:
         login:

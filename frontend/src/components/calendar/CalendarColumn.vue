@@ -111,7 +111,10 @@ function breaksIn(item: Placed): { key: number; top: number; height: number; lab
 const resizeLabel = computed(() => {
   if (!resize.active || !resize.startsAt || !resize.endsAt) return ''
   const minutes = workDuration(resize.startsAt, resize.endsAt)
-  return `${time(resize.startsAt)} – ${time(resize.endsAt)} · ${formatDuration(minutes * 60)}`
+  const end = sameDay(resize.startsAt, resize.endsAt)
+    ? time(resize.endsAt)
+    : `${resize.endsAt.toLocaleDateString('de-AT', { weekday: 'short' })} ${time(resize.endsAt)}`
+  return `${time(resize.startsAt)} – ${end} · ${formatDuration(minutes * 60)}`
 })
 
 function startDrag(event: PointerEvent, item: Placed): void {

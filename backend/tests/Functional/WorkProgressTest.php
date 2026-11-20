@@ -1,0 +1,103 @@
+<?php
+
+namespace App\Tests\Functional;
+
+use App\Enum\UserRole;
+
+/**
+ * Begonnene Arbeiten im Kalender: Restzeit nach dem Pausieren, Verlaengern
+ * bei Ueberziehen (Folgearbeiten rutschen nach hinten) und das reine
+ * Anzeige-Konto "Uebersicht".
+ */
+final class WorkProgressTest extends ApiTestCase
+{
+    private function times(int $id): string
+    {
+        $job = $this->reload($id);
+
+        return $job->getStartsAt()?->format('D H:i').'-'.$job->getEndsAt()?->format('D H:i');
+    }
+
+    public function testPausedJobIsMovedWithOnlyItsRemainingTime(): void
+    {
+        // 4 h eingeplant, ohne angegebene Dauer – der Start merkt sich die 4 h.
+        $id = $this->createJob(['startsAt' => '2026-09-28T08:00:00+02:00', 'endsAt' => '2026-09-28T13:00:00+02:00'])['id'];
+        $this->api('POST', "/api/jobs/$id/start", $this->worker);
+        $this->at('2026-09-28 09:30');
+        $paused = $this->api('POST', "/api/jobs/$id/pause", $this->worker);
+
+        self::assertSame(240, $this->reload($id)->getPlannedMinutes());
+        self::assertSame(150, $paused['remainingMinutes']);
+
+        // Auf Dienstag verschoben (ohne Ende): nur noch die 2,5 h Rest.
+        $this->api('PUT', "/api/jobs/$id/schedule", $this->chef, [
+            'startsAt' => '2026-09-29T08:00:00+02:00',
+            'confirmStartedChange' => true,
+        ]);
+        self::assertSame('Tue 08:00-Tue 10:30', $this->times($id));
+    }
+
+    public function testOverrunningJobGrowsAndPushesTheNextJobsBack(): void
+    {
+        $a = $this->createJob(['title' => 'A', 'startsAt' => '2026-09-28T08:00:00+02:00', 'minutes' => 120])['id'];
+        $b = $this->createJob(['title' => 'B', 'startsAt' => '2026-09-28T10:00:00+02:00', 'minutes' => 60])['id'];
+        $c = $this->createJob(['title' => 'C', 'startsAt' => '2026-09-28T11:00:00+02:00', 'minutes' => 60])['id'];
+        // Bewusst parallel und vor dem bisherigen Ende von A: bleibt, wo es ist.
+        $parallel = $this->createJob(['title' => 'P', 'startsAt' => '2026-09-28T09:00:00+02:00', 'minutes' => 90])['id'];
+
+        $this->api('POST', "/api/jobs/$a/start", $this->worker);
+        $this->at('2026-09-28 10:20');
+        $this->api('GET', '/api/jobs?from=2026-09-27T22:00:00Z&to=2026-09-28T22:00:00Z', $this->chef);
+
+        self::assertSame('Mon 08:00-Mon 10:30', $this->times($a), 'bis zur naechsten Viertelstunde');
+        self::assertSame('Mon 10:30-Mon 11:30', $this->times($b));
+        self::assertSame('Mon 11:30-Mon 13:30', $this->times($c), 'ueber die Mittagspause, weiter 1 h Arbeitszeit');
+        self::assertSame('Mon 09:00-Mon 10:30', $this->times($parallel));
+    }
+
+    public function testPausingAfterThePlannedEndExtendsTheJobToThatMoment(): void
+    {
+        $a = $this->createJob(['title' => 'A', 'startsAt' => '2026-09-28T08:00:00+02:00', 'minutes' => 120])['id'];
+        $b = $this->createJob(['title' => 'B', 'startsAt' => '2026-09-28T10:00:00+02:00', 'minutes' => 60])['id'];
+        $other = $this->createJob(['title' => 'X', 'startsAt' => '2026-09-28T10:00:00+02:00', 'minutes' => 60, 'assigneeId' => $this->otherWorker->getId()])['id'];
+
+        $this->api('POST', "/api/jobs/$a/start", $this->worker);
+        $this->at('2026-09-28 10:40');
+        $this->api('POST', "/api/jobs/$a/pause", $this->worker);
+
+        self::assertSame('Mon 08:00-Mon 10:40', $this->times($a));
+        self::assertSame('Mon 10:40-Mon 11:40', $this->times($b));
+        self::assertSame('Mon 10:00-Mon 11:00', $this->times($other), 'andere Arbeiter bleiben unberuehrt');
+    }
+
+    public function testViewerSeesEverythingButCannotChangeAnything(): void
+    {
+        $viewer = $this->user('werkstatt', 'Werkstatt', 'Anzeige', UserRole::Viewer);
+        $this->em->flush();
+        $job = $this->createJob(['startsAt' => '2026-09-28T08:00:00+02:00', 'minutes' => 60, 'assigneeId' => $this->otherWorker->getId()]);
+        $this->api('POST', '/api/absences', $this->chef, [
+            'userId' => $this->worker->getId(), 'type' => 'urlaub', 'allDay' => true,
+            'startDate' => '2026-09-29', 'endDate' => '2026-09-30', 'note' => 'intern',
+        ], 201);
+
+        $calendar = $this->api('GET', '/api/jobs?from=2026-09-27T22:00:00Z&to=2026-09-28T22:00:00Z', $viewer);
+        self::assertSame([$job['id']], array_column($calendar, 'id'), 'auch fremde Arbeiten');
+        self::assertCount(1, $this->api('GET', '/api/jobs/board', $viewer));
+        $this->api('GET', "/api/jobs/{$job['id']}", $viewer);
+        $this->api('GET', '/api/overview', $viewer);
+        $absences = $this->api('GET', '/api/absences?from=2026-09-28T00:00:00Z&to=2026-10-05T00:00:00Z', $viewer);
+        self::assertCount(1, $absences);
+        self::assertArrayNotHasKey('note', $absences[0], 'interne Notizen nur fuer die Planung');
+
+        $this->api('POST', '/api/jobs', $viewer, ['title' => 'Neu'], 403);
+        $this->api('PUT', "/api/jobs/{$job['id']}/schedule", $viewer, ['startsAt' => '2026-09-28T09:00:00+02:00'], 403);
+        $this->api('DELETE', "/api/jobs/{$job['id']}", $viewer, expected: 403);
+        $this->api('POST', "/api/jobs/{$job['id']}/start", $viewer, expected: 403);
+        $this->api('PUT', '/api/settings', $viewer, ['parallelScheduling' => false], 403);
+        $this->api('POST', '/api/work-requests', $viewer, ['neededAt' => '2026-09-29T07:30:00+02:00'], 403);
+        $this->api('GET', '/api/reports/ist-zeit?from=2026-09-28&to=2026-10-04', $viewer, expected: 403);
+
+        $workers = array_column($this->api('GET', '/api/overview', $this->chef)['workers'], 'user');
+        self::assertNotContains('werkstatt', array_column($workers, 'username'), 'keine Spalte im Kalender');
+    }
+}

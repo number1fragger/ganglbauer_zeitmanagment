@@ -19,7 +19,7 @@ import StatusChip from '../StatusChip.vue'
 const props = defineProps<{
   jobs: Job[]
   workers: UserRef[]
-  /** Darf einplanen (Vorarbeiter/Chef) */
+  /** Darf einplanen (Sekretaerin/Chef); workers ist gefuellt, wenn alle zu sehen sind */
   canPlan: boolean
   /** In der Monatsansicht gibt es keine Zeitachse zum Ablegen. */
   dropHint?: string | null
@@ -103,6 +103,7 @@ function startDrag(event: PointerEvent, job: Job): void {
       <template v-else-if="canPlan"
         >Offene Aufträge ohne Termin – über „Einplanen“ Tag und Uhrzeit wählen.</template
       >
+      <template v-else-if="workers.length">Offene Aufträge ohne Termin.</template>
       <template v-else>Deine offenen Aufträge ohne Termin.</template>
     </p>
 

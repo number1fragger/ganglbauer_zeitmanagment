@@ -72,6 +72,8 @@ final class AppFixtures extends Fixture
             'c.mayr' => $this->user($manager, 'c.mayr', 'Clara', 'Mayr', UserRole::Secretary),
             'd.gruber' => $this->user($manager, 'd.gruber', 'David', 'Gruber', UserRole::Worker),
             'l.wimmer' => $this->user($manager, 'l.wimmer', 'Lukas', 'Wimmer', UserRole::Apprentice),
+            // Anzeige-Konto fuer den Bildschirm in der Werkstatt: sieht alles, aendert nichts.
+            'werkstatt' => $this->user($manager, 'werkstatt', 'Werkstatt', 'Anzeige', UserRole::Viewer),
         ];
         $jobs = [];
 

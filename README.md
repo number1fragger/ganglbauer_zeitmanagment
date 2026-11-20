@@ -23,7 +23,6 @@ Läuft im Browser auf PC, Tablet und Handy, ohne Installation auf den Geräten.
 8. [Arbeitszeiten](#arbeitszeiten)
 9. [Häufige Fragen](#häufige-fragen)
 10. [Betrieb: Installation, Sicherung, Update](#betrieb-installation-sicherung-update)
-11. [Technik](#technik)
 
 ---
 
@@ -256,7 +255,7 @@ ziehen. Chef oder Sekretärin wählen aus, was übernommen wird.
 | Samstag, Sonntag | arbeitsfrei | |
 
 Termine außerhalb dieser Zeiten sind möglich. Die App warnt dann, verhindert sie aber nicht. Die
-Zeiten ändert die IT an einer einzigen Stelle (siehe [Technik](docs/TECHNIK.md#arbeitszeiten)).
+Zeiten ändert die IT an einer einzigen Stelle (siehe [docs/TECHNIK.md](docs/TECHNIK.md#arbeitszeiten)).
 
 ---
 
@@ -312,34 +311,3 @@ Rollen für den Befehl: `chef`, `sekretaerin`, `arbeiter`, `lehrling`, `uebersic
 
 Die Datenbank wird beim Start automatisch auf den neuesten Stand gebracht. Bestehende Aufträge
 und Zeiten bleiben bei Updates erhalten.
-
----
-
-## Technik
-
-| Teil | Technik |
-| --- | --- |
-| Oberfläche | Vue 3, TypeScript, Vite, Pinia |
-| Server | Symfony 7.4, PHP 8.4, Doctrine, Anmeldung per JWT |
-| Datenbank | MariaDB 11.4 |
-| Betrieb | Docker: nginx, PHP-FPM, Caddy mit HTTPS-Zertifikat |
-| Qualität | über 130 automatische Tests (PHPUnit, Node), TypeScript-Prüfung, Linter |
-
-Rechenregeln, API, Datenbank und die Entwicklungsumgebung im Detail:
-**[docs/TECHNIK.md](docs/TECHNIK.md)**. Eine bebilderte Dokumentation aller Funktionen liegt in
-[docs/dokumentation.html](docs/dokumentation.html).
-
-### Lokal ausprobieren
-
-```bash
-docker compose up -d --build   # danach http://localhost:8080, ersten Chef wie oben anlegen
-```
-
-Die Entwicklungsumgebung (`./dev.sh setup`, siehe [TECHNIK.md](docs/TECHNIK.md#lokal-entwickeln))
-bringt Demodaten mit. Die Demo-Zugänge haben alle das Passwort `werkstatt`:
-
-- `p.hofer` (Chef)
-- `c.mayr` (Sekretärin)
-- `a.huber`, `b.steiner` und `d.gruber` (Arbeiter)
-- `l.wimmer` (Lehrling)
-- `werkstatt` (Übersicht)

@@ -78,7 +78,7 @@ export const roles: { value: Role; label: string; color: string; description: st
     label: 'Übersicht',
     color: 'var(--muted)',
     description:
-      'Nur anzeigen, z. B. ein Bildschirm in der Werkstatt: sieht alle Kalender und Aufgaben, kann nichts ändern und keine Zeit erfassen.',
+      'Nur anzeigen, z. B. ein Bildschirm in der Werkstatt: sieht alle Kalender und Aufgaben, kann nichts ändern und keine Zeit erfassen. Braucht keinen Namen und keine Wochenstunden.',
   },
 ]
 

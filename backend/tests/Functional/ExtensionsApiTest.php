@@ -260,6 +260,28 @@ final class ExtensionsApiTest extends ApiTestCase
         self::assertSame('lehrling', $created['role']);
     }
 
+    public function testViewerNeedsNeitherNameNorWeeklyHours(): void
+    {
+        $viewer = $this->api('POST', '/api/users', $this->chef, ['username' => 'werkstatt', 'role' => 'uebersicht', 'password' => 'geheim123'], 201);
+        self::assertSame('werkstatt', $viewer['fullName'], 'ohne Namen steht der Benutzername da');
+        self::assertSame('WE', $viewer['initials']);
+
+        // Alle anderen Rollen brauchen weiterhin Vor- und Nachnamen.
+        $this->api('POST', '/api/users', $this->chef, ['username' => 'ohne.name', 'role' => 'arbeiter', 'password' => 'geheim123'], 422);
+    }
+
+    public function testUsernamesMayContainUmlauts(): void
+    {
+        // Gross geschrieben und mit zerlegtem "u" + Trema (wie manche Tastaturen es liefern).
+        $created = $this->api('POST', '/api/users', $this->chef, ['username' => "J\u{0055}\u{0308}rgen.Größ", 'firstName' => 'Jürgen', 'lastName' => 'Größ', 'role' => 'arbeiter', 'password' => 'geheim123'], 201);
+        self::assertSame('jürgen.größ', $created['username']);
+
+        $this->client->request('POST', '/api/login', server: ['CONTENT_TYPE' => 'application/json'], content: json_encode(['username' => 'jürgen.größ', 'password' => 'geheim123'], \JSON_THROW_ON_ERROR));
+        self::assertResponseIsSuccessful();
+
+        $this->api('POST', '/api/users', $this->chef, ['username' => 'jürgen!', 'firstName' => 'J', 'lastName' => 'X', 'role' => 'arbeiter', 'password' => 'geheim123'], 422);
+    }
+
     public function testApprenticeRights(): void
     {
         $this->api('POST', '/api/jobs', $this->apprentice, ['title' => 'Nicht erlaubt'], 403);

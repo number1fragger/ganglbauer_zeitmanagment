@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { usersApi } from '@/api'
 import { errorMessage } from '@/api/http'
 import type { User, UserInput } from '@/api/types'
@@ -24,6 +24,9 @@ const form = reactive({
 
 const error = ref('')
 const busy = ref(false)
+
+/** Das reine Anzeige-Konto braucht weder Namen noch Wochenstunden. */
+const isViewer = computed(() => form.role === 'uebersicht')
 
 /**
  * Endgueltig loeschen – mit Sicherheitsabfrage, die zeigt, was mit Auftraegen
@@ -79,8 +82,8 @@ async function remove(): Promise<void> {
 
 async function save(): Promise<void> {
   const input: UserInput = {
-    firstName: form.firstName,
-    lastName: form.lastName,
+    firstName: isViewer.value ? '' : form.firstName,
+    lastName: isViewer.value ? '' : form.lastName,
     role: form.role,
     weeklyHours: Number(form.weeklyHours),
     active: form.active,
@@ -110,11 +113,11 @@ async function save(): Promise<void> {
   >
     <form class="user-form" @submit.prevent="save">
       <label v-if="!user" class="field">
-        <span class="field__label">Benutzername (z. B. a.huber)</span>
+        <span class="field__label">Benutzername (z. B. a.huber oder jürgen)</span>
         <input v-model="form.username" class="input" autocapitalize="none" spellcheck="false" required />
       </label>
 
-      <div class="user-form__pair">
+      <div v-if="!isViewer" class="user-form__pair">
         <label class="field">
           <span class="field__label">Vorname</span>
           <input v-model="form.firstName" class="input" required />
@@ -132,7 +135,7 @@ async function save(): Promise<void> {
             <option v-for="role in roles" :key="role.value" :value="role.value">{{ role.label }}</option>
           </select>
         </label>
-        <label class="field">
+        <label v-if="!isViewer" class="field">
           <span class="field__label">Wochenstunden</span>
           <input v-model.number="form.weeklyHours" class="input" type="number" min="1" max="60" step="0.5" required />
         </label>
@@ -182,9 +185,11 @@ async function save(): Promise<void> {
   gap: 16px;
 }
 
+/* Gleich breite Spalten – auch wenn ein Feld ausgeblendet ist. */
 .user-form__pair {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
   gap: 16px;
 }
 

@@ -12,10 +12,9 @@ final class UserInput
         #[Assert\NotBlank(message: 'Bitte einen Benutzernamen angeben.', groups: ['create'])]
         public readonly ?string $username = null,
 
-        #[Assert\NotBlank(message: 'Bitte den Vornamen angeben.')]
+        /** Pflicht ausser beim Uebersichts-Konto – prueft User::validateName(). */
         public readonly string $firstName = '',
 
-        #[Assert\NotBlank(message: 'Bitte den Nachnamen angeben.')]
         public readonly string $lastName = '',
 
         public readonly UserRole $role = UserRole::Worker,

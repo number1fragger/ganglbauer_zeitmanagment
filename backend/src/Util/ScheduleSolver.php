@@ -85,14 +85,19 @@ final class ScheduleSolver
      * Eine Buchung ist laenger geworden (z. B. eine laufende Arbeit dauert
      * laenger als geplant) und bleibt selbst, wo sie ist. Offene Buchungen
      * ($bookings ohne fixed), die sie oder eine schon verschobene
-     * ueberschneiden, rutschen dahinter – Kaskade wie bei solve().
+     * ueberschneiden, rutschen dahinter – Kaskade wie bei solve(). Feste
+     * Buchungen, die neben ihr laufen, sind bewusst parallel: Sie bleiben
+     * und halten die Nachfolger nicht auf.
      *
      * @param list<Booking>     $bookings alle anderen Buchungen
      * @param list<AbsenceSlot> $absences
      */
     public function pushAfter(Booking $grown, array $bookings, array $absences): SolverPlan
     {
-        $fixed = array_values(array_filter($bookings, static fn (Booking $b): bool => $b->fixed));
+        $fixed = array_values(array_filter(
+            $bookings,
+            static fn (Booking $b): bool => $b->fixed && !($b->sharesPersonWith($grown) && $b->overlaps($grown->start, $grown->end)),
+        ));
         $open = array_values(array_filter($bookings, static fn (Booking $b): bool => !$b->fixed));
         usort($open, static fn (Booking $a, Booking $b): int => [$a->start, $a->key] <=> [$b->start, $b->key]);
 

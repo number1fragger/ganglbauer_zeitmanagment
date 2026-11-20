@@ -38,7 +38,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function login(username: string, password: string, remember: boolean): Promise<void> {
-    const { token: newToken } = await authApi.login(username.trim().toLowerCase(), password)
+    const { token: newToken } = await authApi.login(username.trim().normalize('NFC').toLowerCase(), password)
     storeToken(newToken, remember)
     await loadUser()
   }

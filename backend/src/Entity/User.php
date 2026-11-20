@@ -11,6 +11,7 @@ use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 #[ORM\Entity(repositoryClass: UserRepository::class)]
 #[ORM\Table(name: '`user`')]
@@ -23,24 +24,23 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[Groups(['user:read', 'user:ref'])]
     private ?int $id = null;
 
-    /** Anmeldename, z. B. "p.hofer". */
+    /** Anmeldename, z. B. "p.hofer" oder "jürgen". */
     #[ORM\Column(length: 50, unique: true)]
     #[Assert\NotBlank(message: 'Bitte einen Benutzernamen angeben.')]
-    #[Assert\Regex('/^[a-z0-9._-]{3,50}$/', message: 'Nur Kleinbuchstaben, Ziffern, Punkt, Binde- und Unterstrich (3–50 Zeichen).')]
+    #[Assert\Regex('/^[a-z0-9äöüß._-]{3,50}$/u', message: 'Nur Kleinbuchstaben (auch ä, ö, ü, ß), Ziffern, Punkt, Binde- und Unterstrich (3–50 Zeichen).')]
     #[Groups(['user:read'])]
     private string $username = '';
 
     #[ORM\Column]
     private string $password = '';
 
+    /** Leer erlaubt beim Uebersichts-Konto – siehe validateName(). */
     #[ORM\Column(length: 100)]
-    #[Assert\NotBlank(message: 'Bitte den Vornamen angeben.')]
     #[Assert\Length(max: 100)]
     #[Groups(['user:read'])]
     private string $firstName = '';
 
     #[ORM\Column(length: 100)]
-    #[Assert\NotBlank(message: 'Bitte den Nachnamen angeben.')]
     #[Assert\Length(max: 100)]
     #[Groups(['user:read'])]
     private string $lastName = '';
@@ -84,7 +84,8 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function setUsername(string $username): static
     {
-        $this->username = mb_strtolower(trim($username));
+        // NFC: ein "ü" ist immer dasselbe Zeichen, egal von welcher Tastatur.
+        $this->username = mb_strtolower(\Normalizer::normalize(trim($username)) ?: trim($username));
 
         return $this;
     }
@@ -140,24 +141,48 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         return $this;
     }
 
+    /** Ohne Namen (Uebersichts-Konto) steht ueberall der Benutzername. */
     #[Groups(['user:read', 'user:ref'])]
     public function getFullName(): string
     {
-        return trim($this->firstName.' '.$this->lastName);
+        return $this->hasName() ? trim($this->firstName.' '.$this->lastName) : $this->username;
     }
 
     /** "Anton Huber" -> "AH" */
     #[Groups(['user:read', 'user:ref'])]
     public function getInitials(): string
     {
-        return mb_strtoupper(mb_substr($this->firstName, 0, 1).mb_substr($this->lastName, 0, 1));
+        $initials = $this->hasName()
+            ? mb_substr($this->firstName, 0, 1).mb_substr($this->lastName, 0, 1)
+            : mb_substr($this->username, 0, 2);
+
+        return mb_strtoupper($initials);
     }
 
     /** "Bernd Steiner" -> "B. Steiner" */
     #[Groups(['user:read', 'user:ref'])]
     public function getShortName(): string
     {
-        return trim(mb_substr($this->firstName, 0, 1).'. '.$this->lastName);
+        return $this->hasName() ? trim(mb_substr($this->firstName, 0, 1).'. '.$this->lastName) : $this->username;
+    }
+
+    /** Vor- und Nachname braucht jeder ausser dem reinen Anzeige-Konto. */
+    #[Assert\Callback]
+    public function validateName(ExecutionContextInterface $context): void
+    {
+        if (UserRole::Viewer === $this->role) {
+            return;
+        }
+        foreach (['firstName' => 'Bitte den Vornamen angeben.', 'lastName' => 'Bitte den Nachnamen angeben.'] as $field => $message) {
+            if ('' === $this->{$field}) {
+                $context->buildViolation($message)->atPath($field)->addViolation();
+            }
+        }
+    }
+
+    private function hasName(): bool
+    {
+        return '' !== $this->firstName || '' !== $this->lastName;
     }
 
     public function getRole(): UserRole

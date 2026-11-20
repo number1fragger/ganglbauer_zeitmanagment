@@ -39,7 +39,7 @@ use Psr\Clock\ClockInterface;
 class TimeTracker
 {
     /** Eine laufende Arbeit wird in diesen Schritten verlaengert. */
-    private const OVERRUN_STEP_MINUTES = 15;
+    private const OVERRUN_STEP_MINUTES = 1;
 
     public function __construct(
         private readonly TimeEntryRepository $entries,
@@ -166,7 +166,7 @@ class TimeTracker
 
     /**
      * Laufende Arbeiten, deren Termin schon vorbei ist, bis zur naechsten
-     * Viertelstunde verlaengern; danach geplante Arbeiten rutschen nach
+     * Minute verlaengern; danach geplante Arbeiten rutschen nach
      * hinten. Aufgerufen beim Laden des Kalenders und per Cronjob.
      *
      * @return list<Job> die verlaengerten Arbeiten

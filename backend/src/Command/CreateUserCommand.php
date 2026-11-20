@@ -34,8 +34,8 @@ final class CreateUserCommand extends Command
     {
         $this
             ->addArgument('username', InputArgument::REQUIRED, 'Benutzername, z. B. p.hofer')
-            ->addArgument('firstName', InputArgument::REQUIRED, 'Vorname')
-            ->addArgument('lastName', InputArgument::REQUIRED, 'Nachname')
+            ->addArgument('firstName', InputArgument::OPTIONAL, 'Vorname (beim Übersichts-Konto nicht nötig)', '')
+            ->addArgument('lastName', InputArgument::OPTIONAL, 'Nachname (beim Übersichts-Konto nicht nötig)', '')
             ->addOption('role', null, InputOption::VALUE_REQUIRED, 'chef, sekretaerin, arbeiter, lehrling oder uebersicht', UserRole::Worker->value);
     }
 

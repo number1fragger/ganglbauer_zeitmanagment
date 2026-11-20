@@ -1,357 +1,345 @@
-# Werkstatt-Planung – Ganglbauer Landtechnik
+# Werkstatt-Planung · Ganglbauer Landtechnik
 
-Arbeitseinteilung und Terminplanung für die Werkstätte (siehe [Angabe.md](Angabe.md)).
-Das Aussehen folgt dem Figma-Entwurf „Werkstatt-Planungs-App“.
+**Wer arbeitet wann an welchem Auftrag – und wie lange wirklich?**
+Die Werkstatt-Planung ersetzt Zettel, Whiteboard und Zurufe: Aufträge werden im Kalender per
+Drag & Drop eingeteilt, die Mitarbeiter erfassen ihre Arbeitszeit mit einem Klick, und der Plan
+passt sich selbst an, wenn eine Arbeit länger dauert als gedacht.
 
-| Teil      | Technik                                         | Ordner      |
-| --------- | ----------------------------------------------- | ----------- |
-| Backend   | Symfony 7.4, PHP 8.4, Doctrine, JWT-Login       | `backend/`  |
-| Frontend  | Vue 3, TypeScript, Vite, Pinia                  | `frontend/` |
-| Datenbank | MariaDB 11.4                                    | Docker      |
-| Webserver | nginx: liefert die App aus, `/api` → PHP-FPM    | Docker      |
-| HTTPS     | Caddy mit Let's-Encrypt-Zertifikat (nur Server) | Docker      |
+![Wochenkalender mit eingeplanten Aufträgen](docs/screenshots/03-kalender-woche.jpg)
 
-## Rollen
+Läuft im Browser auf PC, Tablet und Handy, ohne Installation auf den Geräten.
 
-| Rolle       | Planung | Eigene Arbeiten | Zeit ändern | Als Lehrling einteilbar | Abwesenheiten | Auswertung | Benutzer |
-| ----------- | :-----: | :-------------: | :---------: | :---------------------: | :-----------: | :--------: | :------: |
-| Chef        |    ✓    |        ✓        |      ✓      |            –            |       ✓       |     ✓      | ✓ (inkl. löschen) |
-| Sekretärin  |    ✓    |        ✓        |      ✓      |            –            |       ✓       |     ✓      |    –     |
-| Arbeiter    |    –    |        ✓        | ✓ (eigene)  |            –            |       –       |     –      |    –     |
-| Lehrling    |    –    |        ✓        | ✓ (eigene)  |            ✓            |       –       |     –      |    –     |
-| Übersicht   |    –    |        –        |      –      |            –            |       –       |     –      |    –     |
+---
 
-- **Übersicht** (`uebersicht`, `ROLE_UEBERSICHT`): reines Anzeige-Konto, z. B. für einen Bildschirm
-  in der Werkstatt. Sieht alle Kalender, Aufgaben und Abwesenheiten (ohne interne Notizen), kann nichts
-  ändern und keine Zeit erfassen. Demo-Konto: `werkstatt` / `werkstatt`.
-- **Begonnene Arbeiten:** Beim ersten Start merkt sich ein Auftrag seine geplante Dauer. Wird er
-  pausiert und verschoben, wird nur noch die Restzeit (geplant minus erfasst) eingeplant. Dauert eine
-  laufende Arbeit länger als geplant, wächst ihr Termin in Viertelstunden mit, und die danach geplanten
-  Aufträge derselben Person rutschen nach hinten (beim Laden des Kalenders, beim Pausieren/Abschließen
-  und per Cronjob `app:time:close-stale`).
-- **Länger ziehen über mehrere Tage:** Der untere Rand eines Termins lässt sich in der Wochenansicht
-  nach rechts auf einen späteren Tag ziehen.
+## Inhalt
 
-Arbeiter starten, pausieren und schließen ihre eigenen Arbeiten ab; Planung (anlegen, verschieben,
-Umplanung anwenden, Abwesenheiten eintragen) bleibt Sekretärin und Chef vorbehalten.
+1. [Was die App kann](#was-die-app-kann)
+2. [Wer darf was](#wer-darf-was)
+3. [Erste Schritte für den Chef](#erste-schritte-für-den-chef)
+4. [Anleitung: Planen (Chef und Sekretärin)](#anleitung-planen-chef-und-sekretärin)
+5. [Anleitung: Arbeiten (Mitarbeiter und Lehrlinge)](#anleitung-arbeiten-mitarbeiter-und-lehrlinge)
+6. [Werkstatt-Bildschirm (Übersicht-Konto)](#werkstatt-bildschirm-übersicht-konto)
+7. [Was die App automatisch erledigt](#was-die-app-automatisch-erledigt)
+8. [Arbeitszeiten](#arbeitszeiten)
+9. [Häufige Fragen](#häufige-fragen)
+10. [Betrieb: Installation, Sicherung, Update](#betrieb-installation-sicherung-update)
+11. [Technik](#technik)
 
-- **Sekretärin** ist die frühere Rolle „Vorarbeiter“ – nur umbenannt, mit denselben Rechten. Die
-  Migration `Version20261016090000` stellt bestehende Benutzer um (`vorarbeiter` → `sekretaerin`,
-  Security-Rolle `ROLE_VORARBEITER` → `ROLE_SEKRETAERIN`). `app:create-user --role=vorarbeiter`
-  wird weiterhin als Sekretärin angenommen.
-- **Lehrling** (`lehrling`, `ROLE_LEHRLING`): eigene Aufträge wie ein Arbeiter. Zusätzlich kann er
-  einem Auftrag als Unterstützung zugeordnet werden – dann sieht er den Auftrag in Kalender,
-  „Meine Arbeiten“ und den Details (`JobVoter::VIEW`), Zeiterfassung und Abschluss bleiben beim
-  Zuständigen (`JobVoter::WORK`). Nur Lehrlinge können so zugeordnet werden.
+---
 
-Die Rechte prüft das Backend bei jeder Anfrage (`#[IsGranted]`, `JobVoter`).
-Der Vue-Router blendet Ansichten nur aus.
+## Was die App kann
 
-## Am Server installieren
+| | Funktion | Nutzen |
+| --- | --- | --- |
+| 📅 | **Kalender** als Tag, Woche oder Monat, für alle oder für einzelne Mitarbeiter | Auf einen Blick sehen, wer wann frei ist |
+| 🖱️ | **Drag & Drop**: einplanen, verschieben, länger oder kürzer ziehen, auch über mehrere Tage | Umplanen dauert Sekunden statt Minuten |
+| 📝 | **To-do-Liste** für Aufträge ohne Termin | Nichts geht verloren, auch wenn noch kein Termin feststeht |
+| 👤 | **Kunde** und **geplante Stunden** direkt am Auftrag | Jeder weiß, für wen gearbeitet wird und wie lange es dauern soll |
+| ⏱️ | **Zeiterfassung** mit Starten, Pausieren und Abschließen | Echte Ist-Zeiten statt Schätzungen |
+| 🔁 | **Automatisches Nachrücken**: Dauert eine Arbeit länger, wandern die folgenden Termine im Minutentakt nach hinten | Der Plan stimmt immer mit der Wirklichkeit überein |
+| ⏳ | **Restzeit**: Eine angefangene, pausierte Arbeit wird nur noch mit der verbleibenden Zeit eingeplant | Keine doppelt verplanten Stunden |
+| 🏖️ | **Abwesenheiten** wie Urlaub, Arzttermin oder Berufsschule | Konflikte werden sofort angezeigt |
+| 🧑‍🎓 | **Lehrlinge** können einem Auftrag zusätzlich zugeteilt werden | Der Lehrling sieht, wo er mithilft |
+| 🙋 | **„Brauche Arbeit“**: Mitarbeiter melden, wann sie frei sind | Leerlauf wird früh sichtbar |
+| 📊 | **Auswertung** der Ist-Zeit je Mitarbeiter, je Tag und je Auftrag | Grundlage für Abrechnung und Kalkulation |
+| 🖥️ | **Übersicht-Konto** für einen Bildschirm in der Werkstatt | Alle sehen den Plan, niemand kann ihn versehentlich ändern |
+| 🌙 | Hell- und Dunkelmodus, Handy-Ansicht | Angenehm in Büro und Halle |
 
-Die ausführliche Anleitung steht in **[DEPLOY.md](DEPLOY.md)**: Domain, HTTPS, Umzug der
-bestehenden Daten, Backups, Cronjobs und Updates. Kurzfassung (Docker mit Compose-Plugin
-vorausgesetzt):
+<table>
+  <tr>
+    <td><img src="docs/screenshots/02-dashboard.jpg" alt="Dashboard"><br><sub>Dashboard: wer gerade woran arbeitet</sub></td>
+    <td><img src="docs/screenshots/04-auftrag.jpg" alt="Auftrag"><br><sub>Auftrag mit Kunde und geplanten Stunden</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/05-mitarbeiterkalender.jpg" alt="Mitarbeiterkalender"><br><sub>Kalender eines einzelnen Mitarbeiters</sub></td>
+    <td><img src="docs/screenshots/08-aufgaben.jpg" alt="Aufgaben"><br><sub>Aufgaben: offen, in Bearbeitung, abgeschlossen</sub></td>
+  </tr>
+</table>
+
+---
+
+## Wer darf was
+
+| | Chef | Sekretärin | Arbeiter | Lehrling | Übersicht |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| Alle Kalender und Aufgaben ansehen | ✓ | ✓ | – | – | ✓ |
+| Eigene Arbeiten sehen und Zeit erfassen | ✓ | ✓ | ✓ | ✓ | – |
+| Aufträge anlegen, einplanen, verschieben | ✓ | ✓ | – | – | – |
+| Abwesenheiten eintragen | ✓ | ✓ | – | – | – |
+| Auswertung | ✓ | ✓ | – | – | – |
+| Benutzer anlegen, ändern, löschen | ✓ | – | – | – | – |
+
+- **Arbeiter** und **Lehrlinge** sehen nur ihre eigenen Aufträge. Lehrlinge sehen zusätzlich die,
+  bei denen sie mithelfen.
+- **Übersicht** ist ein reines Anzeige-Konto. Es braucht **keinen Namen und keine Wochenstunden**,
+  sondern nur Benutzername und Passwort.
+- Die Rechte prüft der Server bei jeder Aktion. Wer etwas nicht darf, kann es auch über Umwege
+  nicht tun.
+
+---
+
+## Erste Schritte für den Chef
+
+1. **Anmelden** unter der Adresse der App, z. B. `https://planung.ganglbauer.com`, mit dem
+   Chef-Zugang, den die Installation angelegt hat.
+2. **Passwort ändern:** links unten auf den eigenen Namen klicken.
+3. **Mitarbeiter anlegen:** *Benutzer & Rechte* → **+ Benutzer anlegen**.
+   - Benutzername, z. B. `a.huber` oder `jürgen`. Umlaute (ä, ö, ü, ß) sind erlaubt, und
+     Groß- oder Kleinschreibung spielt beim Anmelden keine Rolle.
+   - Vorname, Nachname und Rolle angeben.
+   - Wochenstunden angeben: Sie bestimmen die Auslastungsanzeige im Kalender.
+   - Ein Startpasswort mit mindestens 8 Zeichen vergeben und der Person mitteilen.
+4. **Werkstatt-Bildschirm:** einen Benutzer mit der Rolle **Übersicht** anlegen. Benutzername und
+   Passwort genügen (siehe [unten](#werkstatt-bildschirm-übersicht-konto)).
+5. **Parallele Aufträge** im Kalender oben ein- oder ausschalten (siehe
+   [Parallele Aufträge](#parallele-aufträge-ein-oder-aus)).
+6. Den ersten Auftrag anlegen und in den Kalender ziehen. Fertig.
+
+> Mitarbeiter, die nicht mehr im Betrieb sind, lieber **deaktivieren** als löschen. Ihre Zeiten
+> bleiben dann in der Auswertung erhalten. Beim endgültigen Löschen zeigt die App vorher genau,
+> was mit Aufträgen und Zeiten passiert.
+
+---
+
+## Anleitung: Planen (Chef und Sekretärin)
+
+### Auftrag anlegen
+
+**Kalender** → **Neuer Auftrag** (rechts oben).
+
+- Pflicht ist nur der **Titel**. **Kunde** ist das erste Feld und erscheint später als Etikett am
+  Auftrag.
+- **Geplante Stunden**: wie lange die Arbeit voraussichtlich dauert.
+- **Zuständig**: ein Mitarbeiter. **Lehrling** ist optional.
+- **Termin**: optional. Ohne Termin landet der Auftrag in der **To-do-Liste** links.
+
+### Einplanen und verschieben
+
+| Ich möchte … | So geht's |
+| --- | --- |
+| einen Auftrag einplanen | aus der To-do-Liste auf Tag und Uhrzeit ziehen |
+| einen Termin verschieben | den Termin an eine andere Stelle ziehen; die Dauer bleibt gleich |
+| ihn einem anderen Mitarbeiter geben | in der Tagesansicht in dessen Spalte ziehen, oder im Auftrag „Zuständig“ ändern |
+| ihn länger oder kürzer machen | am **unteren Rand** ziehen |
+| ihn über **mehrere Tage** ziehen | in der Wochenansicht den unteren Rand **nach rechts** auf einen späteren Tag ziehen |
+| ihn wieder ohne Termin führen | zurück auf die To-do-Liste ziehen |
+| am Handy oder Tablet planen | Knopf **Einplanen** am Auftrag |
+
+Beim Ziehen zeigt der Termin Uhrzeit und Dauer an, bei mehrtägigen auch den Wochentag. Die
+Mittagspause und der Feierabend zählen nicht zur Dauer: Mo 15:00 + 4 h endet Di 09:30.
+
+**Angefangene Aufträge** (schon Zeit erfasst, aber pausiert) lassen sich ebenfalls verschieben.
+Die App fragt vorher nach und zeigt, wie viel schon gearbeitet wurde. Eingeplant wird dann nur noch
+die **Restzeit**: Bei 4 h geplant und 1,5 h gearbeitet bekommt der neue Termin 2,5 h. Läuft gerade
+die Zeiterfassung, ist der Auftrag gesperrt.
+
+### Kalender: alle oder ein Mitarbeiter
+
+Oben im Kalender **„Kalender: Alle Mitarbeiter / Name“** wählen. Ein einzelner Mitarbeiter ist
+übersichtlicher, wenn viel los ist.
+
+![Parallele Aufträge](docs/screenshots/06-parallele-auftraege.jpg)
+
+### Parallele Aufträge ein oder aus
+
+Der Schalter **„Parallele Aufträge erlauben“** legt fest, ob ein Mitarbeiter zur selben Zeit zwei
+Aufträge haben darf, z. B. weil eine Maschine nebenbei läuft.
+
+- **Ein (Standard):** Gleichzeitige Aufträge stehen nebeneinander und gelten nicht als Fehler.
+- **Aus:** Jeder kann nur eine Sache gleichzeitig machen. Überschneidet sich ein Termin, rückt der
+  spätere automatisch nach hinten, und zwar unter Beachtung von Mittagspause, Feierabend,
+  Wochenende und Urlaub. Beim Ausschalten zeigt die App vorher, welche Aufträge wandern würden.
+
+### Abwesenheiten
+
+**Kalender** → **Abwesenheit**: Person, Art (Urlaub, Arzttermin, Persönlicher Termin,
+Berufsschule), ganztägig oder mit Uhrzeit. Die interne Notiz sehen nur Chef und Sekretärin. Liegt
+ein Auftrag in einer Abwesenheit, wird er rot markiert. Gelöscht oder verschoben wird nichts
+ungefragt.
+
+![Abwesenheit](docs/screenshots/07-abwesenheit.jpg)
+
+### Tastaturkürzel im Kalender
+
+| Taste | Wirkung |
+| --- | --- |
+| ← / → | einen Tag, eine Woche oder einen Monat zurück bzw. weiter |
+| T | springt auf heute |
+| Entf | löscht den geöffneten Auftrag bzw. die Abwesenheit, nach Rückfrage |
+
+### Auswertung
+
+**Auswertung** zeigt die Ist-Zeit je Mitarbeiter, je Tag und die aufwändigsten Aufträge sowie die
+Statistik der „Brauche Arbeit“-Anfragen, jeweils für Woche, Monat oder einen frei wählbaren
+Zeitraum.
+
+![Auswertung](docs/screenshots/09-auswertung.jpg)
+
+---
+
+## Anleitung: Arbeiten (Mitarbeiter und Lehrlinge)
+
+Nach dem Anmelden öffnet sich **Meine Arbeiten**, die eigene Liste für heute und die nächsten Tage.
+
+| Knopf | Was passiert |
+| --- | --- |
+| **Starten** | Die Zeiterfassung läuft, der Auftrag ist „in Bearbeitung“. |
+| **Pausieren** | Die Zeit stoppt, z. B. für die Mittagspause, ein Ersatzteil oder Feierabend. |
+| **Fortsetzen** | Die Zeit läuft weiter, alle Abschnitte werden zusammengezählt. |
+| **Abschließen** | Der Auftrag ist erledigt. |
+| **Brauche Arbeit** | Meldet der Planung, ab wann man frei ist. |
+
+- Es läuft immer nur **eine** Zeiterfassung pro Person. Wer eine andere Arbeit startet, pausiert
+  die vorige automatisch.
+- **Vergessen zu pausieren?** Die App beendet die Zeiterfassung spätestens um 20:00 Uhr und
+  markiert sie als „auto. beendet“.
+- Am Handy funktioniert alles genauso.
+
+<img src="docs/screenshots/10-handy.jpg" alt="Handy-Ansicht" width="280">
+
+---
+
+## Werkstatt-Bildschirm (Übersicht-Konto)
+
+Für einen Fernseher oder PC in der Halle:
+
+1. Als Chef unter *Benutzer & Rechte* einen Benutzer mit der Rolle **Übersicht** anlegen. Name und
+   Wochenstunden entfallen, z. B. Benutzername `halle` mit einem Passwort.
+2. Am Bildschirm mit diesem Konto anmelden und „Angemeldet bleiben“ anhaken.
+3. Der Kalender zeigt alle Mitarbeiter und **lädt sich jede Minute selbst neu**.
+
+Das Konto sieht Kalender, Aufgaben und Abwesenheiten (ohne interne Notizen). Es kann nichts
+anlegen, verschieben, löschen oder Zeit erfassen, und es erscheint selbst nicht als Spalte im
+Kalender.
+
+---
+
+## Was die App automatisch erledigt
+
+### Eine Arbeit dauert länger als geplant
+
+Läuft die Zeiterfassung über das geplante Ende hinaus, **wächst der Termin jede Minute mit**, und
+die folgenden Aufträge dieses Mitarbeiters **rücken im selben Takt nach hinten**. Beispiel:
+
+| Uhrzeit | Auftrag A (geplant 08:00–10:00, läuft noch) | Auftrag B (geplant 10:00–11:00) |
+| --- | --- | --- |
+| 09:59 | 08:00–10:00 | 10:00–11:00 |
+| 10:00 | 08:00–10:01 | 10:01–11:01 |
+| 10:07 | 08:00–10:08 | 10:08–11:08 |
+| 10:08 *(pausiert)* | 08:00–10:08 | 10:08–11:08 |
+
+- Die Mittagspause wird übersprungen: Was über 12:00 hinausgeht, läuft ab 13:00 weiter.
+- Aufträge, die **bewusst parallel** laufen, bleiben, wo sie sind.
+- Andere Mitarbeiter sind nicht betroffen.
+
+### Restzeit
+
+Beim ersten Start merkt sich der Auftrag seine geplante Dauer. Mit jeder gearbeiteten Minute
+sinkt die **Restzeit**: Bei 2 h geplant und 61 Minuten gearbeitet bleiben 59 Minuten. Wird der
+Auftrag pausiert und verschoben, wird nur noch diese Restzeit eingeplant. Ist die geplante Zeit
+schon überschritten, plant die App 15 Minuten ein; der Termin wächst dann wie oben beschrieben
+weiter, sobald wieder gearbeitet wird.
+
+### Früher fertig
+
+Wird eine Arbeit früher abgeschlossen, schlägt die App vor, die folgenden Termine nach vorne zu
+ziehen. Chef oder Sekretärin wählen aus, was übernommen wird.
+
+---
+
+## Arbeitszeiten
+
+| Tag | Arbeitszeit | Mittagspause |
+| --- | --- | --- |
+| Montag bis Donnerstag | 07:30 – 17:00 | 12:00 – 13:00 |
+| Freitag | 07:30 – 14:00 | 12:00 – 13:00 |
+| Samstag, Sonntag | arbeitsfrei | |
+
+Termine außerhalb dieser Zeiten sind möglich. Die App warnt dann, verhindert sie aber nicht. Die
+Zeiten ändert die IT an einer einzigen Stelle (siehe [Technik](docs/TECHNIK.md#arbeitszeiten)).
+
+---
+
+## Häufige Fragen
+
+**Ein Mitarbeiter hat sein Passwort vergessen.**
+Der Chef öffnet den Benutzer unter *Benutzer & Rechte* und vergibt ein neues Passwort.
+
+**Kann ein Mitarbeiter sich mit `Jürgen` statt `jürgen` anmelden?**
+Ja. Groß- und Kleinschreibung spielen beim Benutzernamen keine Rolle.
+
+**Ich sehe eine Änderung nicht.**
+Der Kalender lädt jede Minute selbst neu. Sofort geht es mit F5, nach einem Update mit
+Strg+Shift+R (Mac: Cmd+Shift+R).
+
+**Warum ist ein Auftrag rot umrandet?**
+Er überschneidet sich mit einer Abwesenheit oder, wenn parallele Aufträge ausgeschaltet sind, mit
+einem anderen Auftrag derselben Person. Die Hinweisleiste über dem Kalender sagt, womit.
+
+**Kann man Zeiten nachträglich korrigieren?**
+Ja. Im Auftrag stehen alle Arbeitsabschnitte. Chef und Sekretärin können alle ändern, Arbeiter
+nur ihre eigenen.
+
+**Was passiert beim Löschen eines Mitarbeiters?**
+Seine Aufträge bleiben als „Nicht zugeteilt“ erhalten, die erfassten Zeiten bleiben mit seinem
+Namen in der Auswertung, seine Abwesenheiten werden entfernt. Die App fragt vorher nach und
+verlangt zur Sicherheit die Eingabe des Benutzernamens.
+
+---
+
+## Betrieb: Installation, Sicherung, Update
+
+Die Schritt-für-Schritt-Anleitung für den Server steht in **[DEPLOY.md](DEPLOY.md)**: Domain,
+HTTPS, Passwörter, erster Chef-Zugang, Cronjobs und Sicherung außer Haus. Kurzfassung mit Docker:
 
 ```bash
 git clone https://github.com/number1fragger/ganglbauer_zeitmanagment.git /opt/werkstatt
 cd /opt/werkstatt
-./deploy/init-env.sh zeit.ganglbauer.at   # .env mit zufaelligen Passwoertern
-docker compose up -d --build              # inkl. Caddy mit HTTPS-Zertifikat
+./deploy/init-env.sh planung.ganglbauer.com
+docker compose up -d --build
 docker compose exec -u www-data backend php bin/console app:create-user p.hofer Peter Hofer --role=chef
 ```
 
-Beim Start legt das Backend die JWT-Schlüssel an und bringt die Datenbank per Migration auf den
-aktuellen Stand. Ohne `.env` (lokal, im LAN) startet `docker compose up -d --build` wie bisher
-auf Port 8080 mit Entwicklungs-Passwörtern, ohne HTTPS.
+| Aufgabe | Befehl im Ordner der App |
+| --- | --- |
+| Datenbank sichern | `./deploy/backup.sh` |
+| Sicherung zurückspielen | `./deploy/restore.sh <datei>` |
+| Update einspielen | `./deploy/backup.sh && git pull && docker compose up -d --build` |
+| Benutzer anlegen (ohne Browser) | `docker compose exec -u www-data backend php bin/console app:create-user <name> [Vorname Nachname] --role=<rolle>` |
 
-## Lokal entwickeln
+Rollen für den Befehl: `chef`, `sekretaerin`, `arbeiter`, `lehrling`, `uebersicht`. Beim
+Übersicht-Konto entfallen Vor- und Nachname.
 
-Voraussetzung: PHP 8.4 mit `intl` und `pdo_mysql`, Composer, Node 22, Docker.
+Die Datenbank wird beim Start automatisch auf den neuesten Stand gebracht. Bestehende Aufträge
+und Zeiten bleiben bei Updates erhalten.
 
-```bash
-./dev.sh db        # MariaDB im Container
-./dev.sh install   # composer + npm + JWT-Schlüssel
-./dev.sh setup     # Schema + Demodaten
-./dev.sh backend   # http://127.0.0.1:8000  (eigenes Terminal)
-./dev.sh frontend  # http://localhost:5173  (eigenes Terminal)
-```
+---
 
-Demo-Konten mit dem Passwort `werkstatt`: `p.hofer` (Chef), `c.mayr`
-(Sekretärin), `a.huber`, `b.steiner` und `d.gruber` (Arbeiter), `l.wimmer` (Lehrling).
+## Technik
 
-Tests: `./dev.sh test`
+| Teil | Technik |
+| --- | --- |
+| Oberfläche | Vue 3, TypeScript, Vite, Pinia |
+| Server | Symfony 7.4, PHP 8.4, Doctrine, Anmeldung per JWT |
+| Datenbank | MariaDB 11.4 |
+| Betrieb | Docker: nginx, PHP-FPM, Caddy mit HTTPS-Zertifikat |
+| Qualität | über 130 automatische Tests (PHPUnit, Node), TypeScript-Prüfung, Linter |
 
-> Lokal muss PHP in Wiener Zeit laufen (im Docker-Image über `docker/php.ini` gesetzt). Ist in der
-> lokalen `php.ini` keine Zeitzone eingetragen, Backend und Demodaten mit
-> `php -d date.timezone=Europe/Vienna …` starten.
+Rechenregeln, API, Datenbank und die Entwicklungsumgebung im Detail:
+**[docs/TECHNIK.md](docs/TECHNIK.md)**. Eine bebilderte Dokumentation aller Funktionen liegt in
+[docs/dokumentation.html](docs/dokumentation.html).
 
-## Ansichten
-
-| Ansicht        | Wer          | Inhalt                                                                 |
-| -------------- | ------------ | ---------------------------------------------------------------------- |
-| Dashboard      | Sekretärin+ | Wer arbeitet gerade woran, heute geplant, Hinweise (Konflikte, Umplanung, Anfragen) |
-| Kalender       | alle¹        | Links die To-do-Liste (Aufträge ohne Termin), rechts Tag/Woche/Monat. Drag & Drop zum Einplanen, mobil als Liste |
-| Aufgaben       | alle¹        | Kanban (Offen / In Bearbeitung / Abgeschlossen), Suche und Filter      |
-| Meine Arbeiten | Arbeiter, Lehrling, Sekretärin | Starten, Pausieren, Fortsetzen, Abschließen, „Brauche Arbeit“ |
-| Auswertung     | Sekretärin+ | Ist-Zeit je Arbeiter, je Tag und aufwändigste Aufträge                 |
-
-Hell/Dunkel/System lässt sich unten in der Seitenleiste (mobil oben) umschalten. Die Wahl
-wird im Browser und im Benutzerkonto gespeichert.
-
-## Arbeitszeiten
-
-| Tag        | Arbeitszeit   | Mittagspause  |
-| ---------- | ------------- | ------------- |
-| Mo – Do    | 07:30 – 17:00 | 12:00 – 13:00 |
-| Fr         | 07:30 – 14:00 | 12:00 – 13:00 |
-| Sa, So     | arbeitsfrei   |               |
-
-Die Zeiten stehen **nur** in `backend/src/Util/WorkingHours.php`. Das Frontend lädt sie nach der
-Anmeldung über `GET /api/working-hours` (Kalenderraster, Schattierung, Dauer-Berechnung) – es gibt
-keine zweite Kopie. Der Kalender schattiert Mittagspause und Zeiten außerhalb der Arbeitszeit.
-
-Termine dürfen bewusst außerhalb der Arbeitszeit liegen – es wird **gewarnt, nicht verhindert oder
-verschoben**: Liegt Beginn oder Ende in der Mittagspause, vor 07:30, nach Arbeitsschluss oder am
-Wochenende, zeigen Dialog (vor dem Speichern), Rückmeldung nach dem Speichern und ein Uhr-Symbol am
-Kalendereintrag einen Hinweis. Ein Termin, der *über* die Mittagspause oder über Nacht läuft, ist in
-Ordnung – diese Zeit zählt nur nicht zur Dauer.
-
-## Aufgaben, Termine und Ist-Zeit
-
-Ein Auftrag hat zwei voneinander unabhängige Zeitangaben:
-
-| Angabe                | Feld(er)                 | Pflicht | Bedeutung                                              |
-| --------------------- | ------------------------ | :-----: | ------------------------------------------------------ |
-| Termin im Kalender    | `startsAt`, `endsAt`     |  nein   | Wann der Auftrag eingeplant ist – darf mehrere Tage umfassen |
-| Dauer                 | `workMinutes` (berechnet) |    –    | Arbeitszeit innerhalb des Termins (siehe unten)        |
-| Ist-Zeit              | Summe der `time_entry`   |    –    | Wie lange tatsächlich gearbeitet wurde                  |
-
-### Dauer, Beginn und Ende
-
-Die **Dauer** ist die Arbeitszeit innerhalb des Termins: Minuten, die in die Arbeitszeit fallen –
-Mittagspause, Abende, Nächte und Wochenenden zählen nicht. Sie wird nicht gespeichert, sondern aus
-Beginn und Ende berechnet; Dauer und Termin können daher nie auseinanderlaufen.
-
-- **Dauer ändern** → Ende = frühester Zeitpunkt ab Beginn, an dem so viel Arbeitszeit erreicht ist.
-  Beispiel: Mo 10:00 + 3 h → 14:00 (10–12 und 13–14). Mo 15:00 + 4 h → Di 09:30.
-  Fr 13:00 + 3 h → Mo 09:30.
-- **Beginn ändern** (auch Verschieben im Kalender) → die Dauer bleibt, das Ende rückt nach.
-- **Ende ändern** (auch Ziehen am unteren Rand) → die Dauer wird neu berechnet.
-- Beginnt ein Termin bewusst **außerhalb** der Arbeitszeit (z. B. Samstag 09:00), zählt die Uhrzeit
-  (Samstag 09:00 + 2 h = 11:00) – sonst würde er unbemerkt auf Montag springen. Dazu gibt es eine
-  Warnung.
-- Die API nimmt beim Anlegen/Einplanen entweder `endsAt` oder `durationMinutes` (Arbeitsminuten).
-  Dieselben Regeln rechnen im Frontend (`frontend/src/utils/workTime.ts`) und im Backend
-  (`WorkingHours`); beide sind mit denselben Fällen getestet.
-
-### Im Kalender verschieben, verlängern, verkürzen
-
-- **Verschieben:** Termin per Drag & Drop an einen anderen Tag/Zeitpunkt (Tagesansicht: auch in
-  eine andere Personen-Spalte) ziehen – die Dauer bleibt.
-- **Verlängern/verkürzen:** am oberen bzw. unteren Rand eines Termins ziehen (15-Minuten-Raster).
-  Beim Ziehen zeigt der Termin die neue Zeit und Dauer an. Mehrtägige Termine haben die Griffe am
-  ersten bzw. letzten Tag; über mehrere Tage hinweg verlängert man im Auftrag.
-- Die Anzeige reagiert sofort; gespeichert wird über `PUT /api/jobs/{id}/schedule`. Schlägt das
-  Speichern fehl, erscheint die Fehlermeldung und der Kalender lädt den Stand des Servers neu.
-
-### Überschneidungen und Konflikte
-
-Gleichzeitige Termine stehen im Kalender immer **nebeneinander** (beide sichtbar und
-anklickbar/ziehbar). Ob das ein Konflikt ist, hängt von der Einstellung **Parallele Aufträge** ab
-(siehe unten):
-
-- **Erlaubt:** Gleichzeitige Aufträge derselben Person sind gewollt – kein Hinweis, keine Markierung,
-  kein Eintrag in der Konfliktliste.
-- **Nicht erlaubt:** Überschneidungen (auch über den Lehrling) sind rot umrandet und schraffiert, und
-  eine Hinweisleiste über dem Kalender nennt, wer wann doppelt eingeplant ist. Neue Überschneidungen
-  löst das Backend beim Einplanen ohnehin durch Verschieben auf.
-
-Abwesenheiten (Urlaub, Arzttermin …) sind unabhängig davon immer ein Konflikt. Das Backend liefert
-dieselben Hinweise bei jedem Speichern (`warnings`), in der Vorschau `GET /api/jobs/check` und im
-Dashboard (`/api/overview`: `conflicts`, `absenceConflicts`); im Frontend entscheidet
-`useSchedulingSettings` nach derselben Regel.
-
-### Parallele Aufträge
-
-Die Einstellung **Parallele Aufträge** (`GET/PUT /api/settings`, ändern dürfen Sekretärin und Chef)
-legt fest, ob sich Aufträge einer Person überschneiden dürfen.
-
-- **Erlaubt (Standard):** Überschneidungen werden gespeichert und gelten nicht als Konflikt (siehe oben).
-- **Nicht erlaubt:** Ein Mitarbeiter kann immer nur eine Aufgabe gleichzeitig bearbeiten. Das gilt für
-  den Zuständigen und den Lehrling – beide sind mit jedem Auftrag, an dem sie beteiligt sind, belegt.
-  Überschneidet ein neuer oder verschobener Auftrag einen anderen, rutscht der spätere nach hinten.
-  Jeder Auftrag behält dabei seine Arbeitszeit; Mittagspause (12–13 Uhr), Feierabend, Freitag ab
-  14 Uhr und das Wochenende werden übersprungen, lange Aufträge laufen am nächsten Arbeitstag weiter.
-  Wandert ein Auftrag mit Lehrling, werden auch die folgenden Aufträge des Lehrlings geprüft (Kaskade).
-  Verschobene Aufträge weichen außerdem Abwesenheiten (Urlaub, Arzttermin, …) aller Beteiligten aus;
-  nur wegen einer Abwesenheit wird aber nie verschoben – sie bleibt ein Hinweis.
-- **Nie verschoben werden** Aufträge, an denen schon gearbeitet wird oder die erledigt sind, sowie
-  offene Aufträge, die vor dem bearbeiteten Termin beginnen. Überschneidet der bearbeitete Auftrag
-  einen solchen, weicht er selbst dahinter aus („verschoben“-Hinweis in `warnings`). Bereits bestehende
-  Überschneidungen, die mit der Änderung nichts zu tun haben, bleiben beim Bearbeiten unangetastet.
-- **Vorschau:** `GET /api/jobs/check` liefert `shift` (wohin der Auftrag landet und welche anderen
-  Aufträge mit neuer Zeit verschoben würden), solange parallel nicht erlaubt ist, sonst `null`.
-  Beim Speichern stehen die verschobenen Aufträge in `shifted`.
-- **Ausschalten sortiert neu:** Beim Wechsel auf „nicht erlaubt“ löst das Backend alle bestehenden
-  Überschneidungen offener Aufträge ab jetzt auf und liefert die verschobenen Aufträge in `shifted`.
-  Mit `"dryRun": true` im `PUT /api/settings` wird nichts gespeichert, `shifted` zeigt nur, was
-  verschoben würde. Findet sich kein freier Termin, antwortet das Backend mit 422.
-
-### Lehrling am Auftrag
-
-Im Auftrag gibt es neben „Zuständig“ das Feld **Lehrling** (optional). Die Auswahl enthält nur
-Benutzer mit der Rolle Lehrling; das Backend prüft das zusätzlich (`Job::setApprentice`). Zuständige
-Person und Lehrling müssen verschieden sein. Der Auftrag erscheint in der Tagesansicht in beiden
-Spalten (die Lehrlings-Kopie ist gestrichelt und als „Lehrling“ markiert), in der Woche in beiden
-Spuren – beide verweisen auf denselben Auftrag. Eine Lehrlings-Rolle kann nicht geändert werden,
-solange der Lehrling noch offenen Aufträgen zugeordnet ist.
-
-### Urlaub und persönliche Termine
-
-Chef und Sekretärin tragen Abwesenheiten über „Abwesenheit“ im Kalender ein (Art, Person,
-ganztägig von–bis **oder** Beginn/Ende mit Uhrzeit, optional interne Notiz; gespeichert werden auch
-Ersteller und Erstellungszeitpunkt). Arten: Urlaub, Arzttermin, Persönlicher Termin, Berufsschule –
-weitere kommen als neuer Fall in `App\Enum\AbsenceType` dazu (die Liste liefert
-`GET /api/absences/types`). Im Kalender stehen Abwesenheiten violett gestreift als
-„Abwesend: Urlaub“, „Abwesend: Arzttermin“ usw. Die Notiz sehen nur Chef und Sekretärin; andere
-sehen nur ihre eigenen Abwesenheiten. Bereits eingeplante Aufträge werden nie verschoben oder
-gelöscht – betroffene Aufträge werden beim Speichern gemeldet und im Kalender als Konflikt markiert.
-
-Status (offen / in Bearbeitung / abgeschlossen) und Einplanung sind getrennt: ein offener Auftrag
-kann einen Termin haben oder nicht.
-
-### To-do-Liste und Einplanen
-
-- Ein neuer Auftrag braucht nur einen Titel. Ohne Termin steht er in der **To-do-Liste** links neben
-  dem Kalender (offene und laufende Aufträge ohne Termin; abgeschlossene nicht).
-- **Einplanen:** Auftrag aus der Liste in die Tages- oder Wochenansicht ziehen. Tag und Position auf
-  der Zeitachse (15-Minuten-Raster) bestimmen den Beginn; in der Tagesansicht bestimmt die Spalte auch
-  den zuständigen Arbeiter. Während des Ziehens zeigt die App Ziel-Tag und -Uhrzeit bzw. „Hier nicht
-  möglich“. Gespeichert wird über `PUT /api/jobs/{id}/schedule`.
-- Ohne angegebenes Ende bekommt der Kalendereintrag eine rein **technische Standardlänge** von
-  60 Minuten (`Job::DEFAULT_SLOT_MINUTES`), damit er im Kalender sichtbar ist. Das ist keine geplante
-  Arbeitszeit; das Ende lässt sich im Auftrag ändern (auch mehrtägig).
-- Ein Auftrag hat genau einen Termin – erneutes Einplanen verschiebt ihn, es entsteht nie ein zweiter.
-- **Zurück in die To-do-Liste:** Termin aus dem Kalender auf die Liste ziehen oder im Auftrag „Aus dem
-  Kalender nehmen“ (`DELETE /api/jobs/{id}/schedule`). Erfasste Ist-Zeit bleibt erhalten.
-- Einplanen startet keine Zeiterfassung. Begonnene Aufträge lassen sich nicht versehentlich ziehen,
-  abgeschlossene gar nicht verschieben.
-- Auf Touch-Geräten und ohne Maus: Knopf „Einplanen“ an jedem Eintrag (Tag, Uhrzeit, optional Ende).
-- Die Seitenleiste lässt sich einklappen (wird gemerkt); auf Tablet/Handy öffnet sie der Knopf „To-do“
-  als Schublade.
-
-### So wird die Ist-Zeit berechnet
-
-- **Starten / Fortsetzen** legt einen Arbeitsabschnitt (`time_entry`) mit `started_at` an und setzt
-  den Status auf „in Bearbeitung“. Nur der zugeteilte Arbeiter kann starten.
-- **Pausieren** beendet den laufenden Abschnitt (`ended_at`). Die Arbeit bleibt „in Bearbeitung“.
-- **Abschließen** beendet einen laufenden Abschnitt und setzt Status „erledigt“ und `completed_at`.
-  Wurde nie gestartet, entsteht keine Arbeitszeit.
-- **Ist-Zeit = Summe aller Abschnitte** (`ended_at − started_at`, sekundengenau). Pausen, Nächte und
-  Wochenenden liegen *zwischen* den Abschnitten und zählen daher nie. Beispiel: Mo 09–12 und
-  Di 08–11 ergeben 6 Stunden, nicht 26.
-- Pro Arbeiter läuft höchstens ein Abschnitt. Wer eine andere Arbeit startet, pausiert die bisherige.
-- **Vergessen zu pausieren?** Ein offener Abschnitt zählt höchstens bis 20:00 Uhr am Starttag
-  (mindestens 4 Stunden nach dem Start) und wird dort automatisch beendet (`auto_closed = 1`,
-  im Dialog als „auto. beendet“ markiert).
-- **Doppelklicks und parallele Anfragen:** Jede Aktion läuft in einer Transaktion mit Zeilensperre
-  (`SELECT … FOR UPDATE` auf Arbeiter bzw. Arbeit) und ist idempotent – zweimal „Starten“ legt nur
-  einen Abschnitt an, zweimal „Abschließen“ liefert 409. Das Frontend schickt dieselbe Aktion
-  zusätzlich nicht doppelt.
-- Alle Zeitpunkte werden serverseitig gesetzt (Uhr des Servers, Zeitzone Europe/Vienna) und in der
-  Datenbank gespeichert – sie überstehen Neuladen, neue Anmeldung und Server-Neustart.
-
-Vergessene Abschnitte werden ohnehin beim nächsten Klick des Arbeiters geschlossen; optional als
-Cronjob: `php bin/console app:time:close-stale`.
-
-### Umplanung bei früherem (oder späterem) Abschluss
-
-Wird eine eingeplante Arbeit früher fertig, schlägt die App vor, die direkt anschließenden, noch nicht
-begonnenen Termine desselben Arbeiters nach vorne zu ziehen (Vorschau mit Auswahl, Anwenden nur durch
-Sekretärin/Chef). Geplante Lücken (z. B. Kunde kommt erst um 13:00), begonnene oder abgeschlossene
-Arbeiten, Tagesgrenzen und Überschneidungen beenden die Kette; Termine nach Arbeitsschluss werden nur
-mit Warnung vorgeschlagen. Die Ist-Zeit abgeschlossener Arbeiten wird dabei nie verändert.
-
-## Benutzer endgültig löschen
-
-Der Chef kann Benutzer im Dialog „Benutzer bearbeiten“ endgültig löschen (`DELETE /api/users/{id}`,
-nur `ROLE_CHEF`). Vorher zeigt eine Sicherheitsabfrage, was passiert, und verlangt die Eingabe des
-Benutzernamens. Löschstrategie (`App\Service\UserDeletion`, eine Transaktion):
-
-- Aufträge bleiben erhalten; die Zuteilung (zuständig/Lehrling) wird entfernt.
-- Arbeitsabschnitte bleiben als Ist-Zeit-Nachweis mit dem gespeicherten Namen (`time_entry.user_name`).
-- „Brauche Arbeit“-Anfragen bleiben für die Statistik (offene werden zurückgezogen).
-- Abwesenheiten der Person werden gelöscht; von ihr angelegte Abwesenheiten anderer bleiben.
-- Abgelehnt wird das eigene Konto und, solange die Person gerade Zeit erfasst.
-
-## Statistik der Arbeitsanfragen
-
-Unter „Auswertung“ zeigt der Abschnitt **Arbeitsanfragen** (Woche, Monat oder frei wählbarer
-Zeitraum) die Anfragen je Mitarbeiter, die Gesamtzahl, den Anteil und den Vergleich zum
-gleich langen Zeitraum davor (`GET /api/reports/arbeitsanfragen`, Chef und Sekretärin).
-
-**Zählregel:** Eine Arbeitsanfrage ist eine über „Brauche Arbeit“ abgeschickte Anfrage – ein
-Datensatz in `work_request`, gezählt nach dem Zeitpunkt der Anfrage. Ansehen und Neuladen erzeugen
-keinen Datensatz. Ändert ein Mitarbeiter eine noch offene Anfrage, wird derselbe Datensatz angepasst
-(vorher entstand ein neuer und der alte wurde zurückgezogen). Zurückgezogene Anfragen zählen nicht –
-dadurch zählen auch die älteren Datensätze richtig. Es werden nur gespeicherte Anfragen ausgewertet.
-
-## Datenbank
-
-Migrationen liegen in `backend/migrations/`:
-
-- `Version20261009150000` macht den Termin optional, ergänzt `job.description`,
-  `time_entry.auto_closed` (+ Index) und `user.theme`.
-- `Version20261010090000` entfernt die geplante Arbeitszeit (`job.planned_minutes`,
-  `job.original_planned_minutes`). Termine, Auftragsdaten und Ist-Zeiten bleiben unverändert.
-- `Version20261016090000` benennt die Rolle `vorarbeiter` in `sekretaerin` um, ergänzt
-  `job.apprentice_id` (Lehrling), die Tabelle `absence` und `user_name` in `time_entry` und
-  `work_request` (mit den bestehenden Namen befüllt). Diese beiden Tabellen verweisen beim Löschen
-  eines Benutzers künftig auf `NULL` statt mitgelöscht zu werden. Nichts wird gelöscht; `down()`
-  bricht ab, falls inzwischen Daten existieren, die das alte Schema nicht speichern kann.
-
-Beim Docker-Start läuft die Migration automatisch, lokal:
+### Lokal ausprobieren
 
 ```bash
-./dev.sh console doctrine:migrations:migrate
+docker compose up -d --build   # danach http://localhost:8080, ersten Chef wie oben anlegen
 ```
 
-## Tests
+Die Entwicklungsumgebung (`./dev.sh setup`, siehe [TECHNIK.md](docs/TECHNIK.md#lokal-entwickeln))
+bringt Demodaten mit. Die Demo-Zugänge haben alle das Passwort `werkstatt`:
 
-`./dev.sh test` führt PHPUnit (Unit- und API-Tests), die Tests der Zeitberechnung im Frontend
-(`npm run test:unit`, Node-Testrunner), den TypeScript-Check und den Linter aus.
-Die API-Tests laufen gegen SQLite (`backend/.env.test`, braucht `pdo_sqlite`) und erzeugen ihre
-JWT-Schlüssel selbst unter `backend/var/jwt-test/`.
-
-## API (Auszug)
-
-| Methode     | Pfad                                      | Wer             | Zweck                                  |
-| ----------- | ----------------------------------------- | --------------- | -------------------------------------- |
-| POST        | `/api/login`                              | alle            | Anmelden, liefert ein JWT              |
-| GET         | `/api/jobs?from=&to=`                     | alle¹           | Kalender (nur eingeplante Arbeiten)    |
-| GET         | `/api/jobs/board?assignee=&priority=&q=&doneDays=` | alle¹  | Aufgabenverwaltung (mit und ohne Termin) |
-| GET         | `/api/jobs/mine`                          | alle            | Meine offenen Arbeiten + heute erledigt |
-| GET         | `/api/jobs/{id}`                          | Zuständige², Lehrling | Details inkl. Arbeitsabschnitte und Hinweise |
-| POST        | `/api/jobs`, PUT/DELETE `/api/jobs/{id}`  | Sekretärin+    | Arbeiten anlegen/planen (nur Titel Pflicht) |
-| PUT/DELETE  | `/api/jobs/{id}/schedule`                 | Sekretärin+    | Einplanen/verschieben bzw. aus dem Kalender nehmen |
-| POST        | `/api/jobs/{id}/start`                    | zugeteilter Arbeiter | Starten bzw. Fortsetzen           |
-| POST        | `/api/jobs/{id}/pause`                    | Zuständige²     | Pausieren                              |
-| POST        | `/api/jobs/{id}/complete`, `/reopen`      | Zuständige²     | Abschließen bzw. wieder öffnen         |
-| GET/POST    | `/api/jobs/{id}/follow-up`                | Zuständige² / Sekretärin+ | Umplanungsvorschlag ansehen / anwenden |
-| POST        | `/api/time/stop`                          | alle            | Eigene laufende Zeiterfassung stoppen  |
-| PUT         | `/api/me/preferences`                     | alle            | Farbschema (light/dark/system)         |
-| POST        | `/api/work-requests`                      | alle            | „Brauche Arbeit“ ab morgen (F7, F8)    |
-| GET         | `/api/overview`                           | Sekretärin+    | Frei ab (laut Kalender), Anfragen, Konflikte, Umplanung |
-| GET         | `/api/reports/ist-zeit?from=&to=`         | Sekretärin+    | Auswertung der Ist-Zeit                |
-| GET/POST/PUT | `/api/users`                             | Chef            | Benutzer & Rechte                      |
-| GET/DELETE  | `/api/users/{id}/deletion-impact`, `/api/users/{id}` | Chef | Auswirkung prüfen / endgültig löschen |
-| GET         | `/api/working-hours`                      | alle            | Arbeitszeiten und Pausen (einzige Quelle) |
-| GET         | `/api/jobs/check?startsAt=&endsAt=\|durationMinutes=&assigneeId=&apprenticeId=&jobId=` | Sekretärin+ | Vorschau: Ende/Dauer und Hinweise |
-| GET/PUT     | `/api/settings`                           | alle / Sekretärin+ | Parallele Aufträge ein/aus (`dryRun` für Vorschau) |
-| GET         | `/api/absences?from=&to=`, `/api/absences/types` | alle¹ | Abwesenheiten im Kalender, Arten       |
-| POST/PUT/DELETE | `/api/absences`, `/api/absences/{id}`  | Sekretärin+     | Urlaub/persönliche Termine verwalten   |
-| GET         | `/api/reports/arbeitsanfragen?from=&to=`  | Sekretärin+     | Statistik der Arbeitsanfragen          |
-
-¹ Arbeiter und Lehrlinge sehen nur ihre eigenen Arbeiten (Lehrlinge auch die, bei denen sie als Lehrling eingetragen sind) und ihre eigenen Abwesenheiten.
-² Der zugeteilte Arbeiter oder Sekretärin/Chef.
+- `p.hofer` (Chef)
+- `c.mayr` (Sekretärin)
+- `a.huber`, `b.steiner` und `d.gruber` (Arbeiter)
+- `l.wimmer` (Lehrling)
+- `werkstatt` (Übersicht)

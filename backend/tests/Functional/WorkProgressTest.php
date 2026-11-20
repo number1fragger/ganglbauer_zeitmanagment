@@ -2,6 +2,7 @@
 
 namespace App\Tests\Functional;
 
+use App\Entity\Job;
 use App\Enum\UserRole;
 
 /**
@@ -49,10 +50,53 @@ final class WorkProgressTest extends ApiTestCase
         $this->at('2026-09-28 10:20');
         $this->api('GET', '/api/jobs?from=2026-09-27T22:00:00Z&to=2026-09-28T22:00:00Z', $this->chef);
 
-        self::assertSame('Mon 08:00-Mon 10:30', $this->times($a), 'bis zur naechsten Viertelstunde');
-        self::assertSame('Mon 10:30-Mon 11:30', $this->times($b));
-        self::assertSame('Mon 11:30-Mon 13:30', $this->times($c), 'ueber die Mittagspause, weiter 1 h Arbeitszeit');
+        self::assertSame('Mon 08:00-Mon 10:21', $this->times($a), 'bis zur naechsten Minute');
+        self::assertSame('Mon 10:21-Mon 11:21', $this->times($b));
+        self::assertSame('Mon 11:21-Mon 13:21', $this->times($c), 'ueber die Mittagspause, weiter 1 h Arbeitszeit');
         self::assertSame('Mon 09:00-Mon 10:30', $this->times($parallel));
+    }
+
+    public function testOverrunGrowsMinuteByMinute(): void
+    {
+        $a = $this->createJob(['title' => 'A', 'startsAt' => '2026-09-28T08:00:00+02:00', 'minutes' => 120])['id'];
+        $b = $this->createJob(['title' => 'B', 'startsAt' => '2026-09-28T10:00:00+02:00', 'minutes' => 60])['id'];
+        $this->api('POST', "/api/jobs/$a/start", $this->worker);
+
+        // Vor dem geplanten Ende aendert sich nichts.
+        $this->at('2026-09-28 09:59:30');
+        $this->api('GET', '/api/jobs/mine', $this->worker);
+        self::assertSame('Mon 08:00-Mon 10:00', $this->times($a));
+
+        // Jede angefangene Minute ueber der geplanten Zeit: A waechst, B rutscht mit.
+        foreach (['10:00:00' => '10:01', '10:00:40' => '10:01', '10:01:05' => '10:02', '10:07:59' => '10:08'] as $now => $end) {
+            $this->at("2026-09-28 $now");
+            $this->api('GET', '/api/jobs/board', $this->chef);
+            self::assertSame("Mon 08:00-Mon $end", $this->times($a), "um $now");
+            self::assertSame("Mon $end-Mon ".(new \DateTimeImmutable("2026-09-28 $end"))->modify('+1 hour')->format('H:i'), $this->times($b), "um $now");
+        }
+
+        // Pausiert: 128 min gearbeitet bei 120 geplant – Rest ist das Minimum.
+        $this->at('2026-09-28 10:08:00');
+        $paused = $this->api('POST', "/api/jobs/$a/pause", $this->worker);
+        self::assertSame(128, $paused['actualMinutes']);
+        self::assertSame(Job::MIN_REMAINING_MINUTES, $paused['remainingMinutes']);
+    }
+
+    public function testRemainingTimeShrinksWithEveryWorkedMinute(): void
+    {
+        $id = $this->createJob(['startsAt' => '2026-09-28T08:00:00+02:00', 'minutes' => 120])['id'];
+
+        $this->api('POST', "/api/jobs/$id/start", $this->worker);
+        $this->at('2026-09-28 09:00');
+        self::assertSame(60, $this->api('POST', "/api/jobs/$id/pause", $this->worker)['remainingMinutes']);
+
+        $this->api('POST', "/api/jobs/$id/start", $this->worker);
+        $this->at('2026-09-28 09:01:30');
+        self::assertSame(59, $this->api('POST', "/api/jobs/$id/pause", $this->worker)['remainingMinutes'], 'angefangene Minute zaehlt noch nicht');
+
+        $this->api('POST', "/api/jobs/$id/start", $this->worker);
+        $this->at('2026-09-28 09:03:00');
+        self::assertSame(57, $this->api('POST', "/api/jobs/$id/pause", $this->worker)['remainingMinutes']);
     }
 
     public function testPausingAfterThePlannedEndExtendsTheJobToThatMoment(): void
@@ -72,7 +116,7 @@ final class WorkProgressTest extends ApiTestCase
 
     public function testViewerSeesEverythingButCannotChangeAnything(): void
     {
-        $viewer = $this->user('werkstatt', 'Werkstatt', 'Anzeige', UserRole::Viewer);
+        $viewer = $this->user('werkstatt', '', '', UserRole::Viewer);
         $this->em->flush();
         $job = $this->createJob(['startsAt' => '2026-09-28T08:00:00+02:00', 'minutes' => 60, 'assigneeId' => $this->otherWorker->getId()]);
         $this->api('POST', '/api/absences', $this->chef, [

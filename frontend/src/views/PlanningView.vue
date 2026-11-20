@@ -293,6 +293,13 @@ async function load(): Promise<void> {
 
 watch(range, load, { immediate: true })
 
+// Ueberzogene Arbeiten wachsen minuetlich – und andere planen mit. Nicht
+// waehrend Ziehen oder Laengenaendern nachladen.
+const refresh = window.setInterval(() => {
+  if (document.visibilityState === 'visible' && !drag.job && !resize.job) void load()
+}, 60_000)
+onUnmounted(() => window.clearInterval(refresh))
+
 // ---- To-do-Seitenleiste ---------------------------------------------------
 
 const COLLAPSE_KEY = 'werkstatt_todo_collapsed'

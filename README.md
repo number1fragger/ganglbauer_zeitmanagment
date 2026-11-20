@@ -233,7 +233,9 @@ die folgenden Aufträge dieses Mitarbeiters **rücken im selben Takt nach hinten
 ### Restzeit
 
 Beim ersten Start merkt sich der Auftrag seine geplante Dauer. Mit jeder gearbeiteten Minute
-sinkt die **Restzeit**: Bei 2 h geplant und 61 Minuten gearbeitet bleiben 59 Minuten. Wird der
+sinkt die **Restzeit**: Bei 2 h geplant und 61 Minuten gearbeitet bleiben 59 Minuten. Sie steht
+live bei jedem begonnenen Auftrag: im Kalender, bei den Aufgaben, im Auftrag (Ist-Zeit, Geplant,
+Restzeit) und unter „Meine Arbeiten“, z. B. „noch 1 h 59 min“ oder rot „5 min über Plan“. Wird der
 Auftrag pausiert und verschoben, wird nur noch diese Restzeit eingeplant. Ist die geplante Zeit
 schon überschritten, plant die App 15 Minuten ein; der Termin wächst dann wie oben beschrieben
 weiter, sobald wieder gearbeitet wird.

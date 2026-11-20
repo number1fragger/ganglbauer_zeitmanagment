@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Absence, Job } from '@/api/types'
-import { isDone, priorityColor } from '@/utils/domain'
+import { isDone, priorityColor, remainingMinutesOf } from '@/utils/domain'
 import {
   addDays,
   formatTime,
@@ -13,6 +13,7 @@ import {
 } from '@/utils/time'
 import AppIcon from '../AppIcon.vue'
 import CustomerTag from '../CustomerTag.vue'
+import RemainingTime from '../RemainingTime.vue'
 import AbsenceCard from './AbsenceCard.vue'
 import { workingHours } from '@/composables/useWorkingHours'
 import { gridStartHour } from '@/utils/calendar'
@@ -145,6 +146,9 @@ function createAt(day: Date): Date {
                   + Lehrling {{ item.job.apprentice.fullName }}</template
                 >
                 <template v-if="item.part"> · {{ item.part }}</template>
+                <template v-if="item.job.started && remainingMinutesOf(item.job) !== null">
+                  · <RemainingTime :job="item.job"
+                /></template>
               </small>
               <small v-if="conflicts?.has(item.job.id)" class="agenda__conflict">
                 <AppIcon name="layers" :size="11" />

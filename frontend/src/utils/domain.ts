@@ -129,6 +129,21 @@ export function isDone(job: Job): boolean {
   return job.status === 'erledigt'
 }
 
+/** Geplanter Aufwand in Minuten: die angegebenen Stunden, sonst die Dauer des Termins. */
+export function plannedMinutesOf(job: Job): number | null {
+  return job.plannedMinutes ?? job.workMinutes
+}
+
+/**
+ * Restzeit in Minuten: geplant minus gearbeitete volle Minuten (wie das
+ * Backend), negativ wenn ueberzogen. null ohne Planung und wenn erledigt.
+ */
+export function remainingMinutesOf(job: Job, actualSeconds = job.actualSeconds): number | null {
+  const planned = plannedMinutesOf(job)
+  if (planned === null || isDone(job)) return null
+  return planned - Math.floor(actualSeconds / 60)
+}
+
 export function isScheduled(job: Job): job is ScheduledJob {
   return job.startsAt !== null && job.endsAt !== null
 }

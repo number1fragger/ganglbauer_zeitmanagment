@@ -16,7 +16,7 @@ import {
 } from '@/composables/useWorkingHours'
 import { useAuthStore } from '@/stores/auth'
 import { DEFAULT_SLOT_MINUTES } from '@/utils/calendar'
-import { canStart, canWorkOn, isApprentice, isDone, priorities } from '@/utils/domain'
+import { canStart, canWorkOn, isApprentice, isDone, plannedMinutesOf, priorities } from '@/utils/domain'
 import {
   formatDateTimeShort,
   formatDuration,
@@ -31,6 +31,7 @@ import BaseModal from './BaseModal.vue'
 import CustomerTag from './CustomerTag.vue'
 import FollowUpDialog from './FollowUpDialog.vue'
 import LiveDuration from './LiveDuration.vue'
+import RemainingTime from './RemainingTime.vue'
 import StatusChip from './StatusChip.vue'
 
 /**
@@ -481,6 +482,16 @@ defineExpose({ canDelete: computed(() => editing.value && canEdit.value), remove
                 <LiveDuration :job="current" />
               </dd>
             </div>
+            <template v-if="plannedMinutesOf(current) !== null && !isDone(current)">
+              <div>
+                <dt>Geplant</dt>
+                <dd>{{ formatDuration((plannedMinutesOf(current) ?? 0) * 60) }}</dd>
+              </div>
+              <div>
+                <dt>Restzeit</dt>
+                <dd class="time-box__small"><RemainingTime :job="current" /></dd>
+              </div>
+            </template>
             <div>
               <dt>Erster Start</dt>
               <dd class="time-box__small">
@@ -917,7 +928,7 @@ defineExpose({ canDelete: computed(() => editing.value && canEdit.value), remove
 
 .time-box__stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
   gap: 10px;
   margin: 0;
 }

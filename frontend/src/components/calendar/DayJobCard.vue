@@ -2,8 +2,9 @@
 import { computed } from 'vue'
 import type { Job } from '@/api/types'
 import { workTimeWarnings } from '@/composables/useWorkingHours'
-import { DONE_COLOR, isDone, isMovable, priorityColor, workState } from '@/utils/domain'
-import { formatDuration } from '@/utils/time'
+import { useLiveSeconds } from '@/composables/useLiveSeconds'
+import { DONE_COLOR, isDone, isMovable, priorityColor, remainingMinutesOf, workState } from '@/utils/domain'
+import { formatDuration, formatRemaining } from '@/utils/time'
 import AppIcon from '../AppIcon.vue'
 import CustomerTag from '../CustomerTag.vue'
 
@@ -20,9 +21,17 @@ const outside = computed(() =>
 )
 const state = computed(() => (done.value ? 'done' : workState(props.job)))
 
-/** Ist-Zeit, sobald gearbeitet wurde – sonst geplante Dauer (Arbeitszeit) und Team. */
+const seconds = useLiveSeconds(() => props.job)
+
+/**
+ * Begonnen: Ist-Zeit und Restzeit (zaehlt waehrend der Arbeit minuetlich
+ * herunter) – sonst geplante Dauer (Arbeitszeit) und Team.
+ */
 const effort = computed(() => {
-  if (props.job.actualSeconds > 0) return `Ist ${formatDuration(props.job.actualSeconds)}`
+  if (props.job.started) {
+    const remaining = remainingMinutesOf(props.job, seconds.value)
+    return `Ist ${formatDuration(seconds.value)}${remaining === null ? '' : ` · ${formatRemaining(remaining)}`}`
+  }
   const duration = props.job.workMinutes ? `${formatDuration(props.job.workMinutes * 60)} · ` : ''
   if (props.asApprentice) return `${duration}mit ${props.job.assignee?.shortName ?? 'niemandem'}`
   const team = props.job.assignee?.shortName ?? 'Nicht zugeteilt'

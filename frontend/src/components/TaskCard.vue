@@ -6,6 +6,7 @@ import { formatDayMonth, formatRange, formatTime, sameDay, spanDays } from '@/ut
 import AppIcon from './AppIcon.vue'
 import CustomerTag from './CustomerTag.vue'
 import LiveDuration from './LiveDuration.vue'
+import RemainingTime from './RemainingTime.vue'
 import PriorityChip from './PriorityChip.vue'
 
 /** Karte in der Aufgabenverwaltung (Kanban) und in "Meine Arbeiten". */
@@ -109,6 +110,7 @@ const when = computed(() => {
         <AppIcon v-else name="clock" :size="12" />
         <LiveDuration :job="job" /> erfasst
       </span>
+      <RemainingTime :job="job" />
       <span v-if="state === 'paused'" class="task__state">pausiert</span>
     </footer>
 
@@ -224,6 +226,7 @@ const when = computed(() => {
   min-height: 28px;
   padding-right: 96px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   color: var(--muted);

@@ -146,6 +146,11 @@ export function formatDuration(seconds: number): string {
   return m === 0 ? `${h} h` : `${h} h ${m} min`
 }
 
+/** Restzeit: 119 -> "noch 1 h 59 min", -5 -> "5 min über Plan" */
+export function formatRemaining(minutes: number): string {
+  return minutes < 0 ? `${formatDuration(-minutes * 60)} über Plan` : `noch ${formatDuration(minutes * 60)}`
+}
+
 /** Live-Uhr: 3725 -> "1:02:05" */
 export function formatClock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds))

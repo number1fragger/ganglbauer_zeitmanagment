@@ -4,6 +4,7 @@ import { computed } from 'vue'
 import { workTimeWarnings } from '@/composables/useWorkingHours'
 import { isDone, priorityColor } from '@/utils/domain'
 import AppIcon from '../AppIcon.vue'
+import RemainingTime from '../RemainingTime.vue'
 import CustomerTag from '../CustomerTag.vue'
 
 const props = defineProps<{ job: Job; color: string; conflict?: string[]; asApprentice?: boolean }>()
@@ -44,6 +45,7 @@ defineEmits<{ open: [job: Job] }>()
     <span v-else-if="job.assignee" class="week-job__who">
       {{ job.assignee.initials }}<template v-if="job.apprentice"> + {{ job.apprentice.initials }}</template>
     </span>
+    <RemainingTime v-if="job.started" class="week-job__rest" :job="job" />
   </button>
 </template>
 
@@ -127,6 +129,15 @@ defineEmits<{ open: [job: Job] }>()
 
 .week-job__warn {
   color: var(--danger);
+}
+
+.week-job__rest {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .week-job__who {

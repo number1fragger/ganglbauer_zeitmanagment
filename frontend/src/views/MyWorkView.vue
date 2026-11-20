@@ -6,6 +6,7 @@ import type { Job, WorkerStatus, WorkRequest } from '@/api/types'
 import AppIcon from '@/components/AppIcon.vue'
 import JobDialog from '@/components/JobDialog.vue'
 import LiveDuration from '@/components/LiveDuration.vue'
+import RemainingTime from '@/components/RemainingTime.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import TaskCard from '@/components/TaskCard.vue'
 import { useJobActions } from '@/composables/useJobActions'
@@ -13,7 +14,7 @@ import { useNow } from '@/composables/useNow'
 import { toast } from '@/composables/useToast'
 import { useAuthStore } from '@/stores/auth'
 import { workingHours } from '@/composables/useWorkingHours'
-import { isDone, priorityWeight } from '@/utils/domain'
+import { isDone, plannedMinutesOf, priorityWeight } from '@/utils/domain'
 import { windowsOn } from '@/utils/workTime'
 import {
   addDays,
@@ -249,7 +250,10 @@ const withdraw = () =>
           <p v-if="running.customer" class="muted">{{ running.customer }}</p>
           <div class="now__clock">
             <LiveDuration :job="running" clock />
-            <small>Ist-Zeit gesamt<template v-if="running.workedDays > 1"> · an {{ running.workedDays }} Tagen</template></small>
+            <small
+              >Ist-Zeit gesamt<template v-if="running.workedDays > 1"> · an {{ running.workedDays }} Tagen</template
+              ><template v-if="plannedMinutesOf(running) !== null"> · <RemainingTime :job="running" /></template
+            ></small>
           </div>
           <div class="now__actions">
             <button

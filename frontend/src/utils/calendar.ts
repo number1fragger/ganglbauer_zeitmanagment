@@ -7,12 +7,12 @@ import { blockedRanges, breaksOn as breaksOfDay, dayBounds, durationMinutes, end
 export const HOUR_PX = 58
 
 /**
- * Sichtbarer Bereich der Zeitachse: von der vollen Stunde vor Arbeitsbeginn
- * bis zur vollen Stunde nach Arbeitsschluss – abgeleitet aus den
+ * Sichtbarer Bereich der Zeitachse: ab Arbeitsbeginn (07:30, nicht schon ab
+ * 07:00) bis zur vollen Stunde nach Arbeitsschluss – abgeleitet aus den
  * Arbeitszeiten vom Server (vor dem Laden: ganzer Werktag 06–20 Uhr).
  */
 export function gridStartHour(): number {
-  return workingHours.value ? Math.floor(dayBounds(workingHours.value).start) : 6
+  return workingHours.value ? dayBounds(workingHours.value).start : 6
 }
 
 export function gridEndHour(): number {
@@ -23,8 +23,30 @@ export function dayHeight(): number {
   return (gridEndHour() - gridStartHour()) * HOUR_PX
 }
 
+/** Beschriftete Zeiten der Achse: Beginn (z. B. 07:30) und danach jede volle Stunde. */
 export function gridHours(): number[] {
-  return Array.from({ length: gridEndHour() - gridStartHour() + 1 }, (_, i) => gridStartHour() + i)
+  const start = gridStartHour()
+  const first = Math.ceil(start)
+  const hours = Array.from({ length: gridEndHour() - first + 1 }, (_, i) => first + i)
+  return first > start ? [start, ...hours] : hours
+}
+
+/** "07:30", "08:00" */
+export function hourLabel(hour: number): string {
+  const minutes = Math.round(hour * 60)
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+}
+
+/** Zeitpunkt am Tag: Beginn der Zeitachse plus Minuten (z. B. 07:30 + 90 = 09:00). */
+export function gridMoment(day: Date, minutes: number): Date {
+  const moment = startOfDay(day)
+  moment.setMinutes(Math.round(gridStartHour() * 60) + minutes)
+  return moment
+}
+
+/** Abstand der ersten vollen Stunde vom oberen Rand – fuer die Rasterlinien. */
+export function gridLineOffset(): number {
+  return (Math.ceil(gridStartHour()) - gridStartHour()) * HOUR_PX
 }
 
 /** Mittagspause, vor Arbeitsbeginn, nach Feierabend – im Kalender schattiert. */

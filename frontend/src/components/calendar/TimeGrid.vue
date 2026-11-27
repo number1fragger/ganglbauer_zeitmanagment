@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { dayHeight, gridHours, HOUR_PX, hourToPx } from '@/utils/calendar'
+import { dayHeight, gridHours, gridLineOffset, HOUR_PX, hourLabel, hourToPx } from '@/utils/calendar'
 
 defineProps<{ columns: number; minColumnWidth: number }>()
 </script>
@@ -13,10 +13,10 @@ defineProps<{ columns: number; minColumnWidth: number }>()
     <div class="time-grid__body">
       <div class="time-grid__axis" aria-hidden="true">
         <span v-for="hour in gridHours()" :key="hour" :style="{ top: `${hourToPx(hour) - 6}px` }">
-          {{ String(hour).padStart(2, '0') }}:00
+          {{ hourLabel(hour) }}
         </span>
       </div>
-      <div class="time-grid__columns" :style="{ height: `${dayHeight() + 1}px`, '--hour': `${HOUR_PX}px` }">
+      <div class="time-grid__columns" :style="{ height: `${dayHeight() + 1}px`, '--hour': `${HOUR_PX}px`, '--line-offset': `${gridLineOffset()}px` }">
         <slot />
       </div>
     </div>
@@ -72,5 +72,7 @@ defineProps<{ columns: number; minColumnWidth: number }>()
   grid-column: 2 / -1;
   grid-template-columns: subgrid;
   background: repeating-linear-gradient(to bottom, var(--grid) 0 1px, transparent 1px var(--hour));
+  /* Linien zu vollen Stunden, auch wenn die Achse um 07:30 beginnt */
+  background-position: 0 var(--line-offset, 0);
 }
 </style>

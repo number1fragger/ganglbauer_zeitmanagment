@@ -1,8 +1,8 @@
 import { reactive } from 'vue'
 import type { Job } from '@/api/types'
-import { endAfterMove, gridEndHour, gridStartHour, HOUR_PX, type MoveEvent } from '@/utils/calendar'
+import { endAfterMove, gridEndHour, gridMoment, gridStartHour, HOUR_PX, type MoveEvent } from '@/utils/calendar'
 import { workStart } from '@/composables/useWorkingHours'
-import { fromDateKey, startOfDay } from '@/utils/time'
+import { fromDateKey } from '@/utils/time'
 
 const SNAP = 15
 const THRESHOLD = 5
@@ -102,8 +102,7 @@ function updateTarget(event: PointerEvent): void {
   const rawMinutes = ((event.clientY - drag.grabY - rect.top - PAD) / HOUR_PX) * 60
   const maxMinutes = (gridEndHour() - gridStartHour()) * 60 - SNAP
   const minutes = Math.min(Math.max(Math.round(rawMinutes / SNAP) * SNAP, 0), maxMinutes)
-  const dropped = startOfDay(day)
-  dropped.setHours(gridStartHour(), minutes)
+  const dropped = gridMoment(day, minutes)
   // Vor Arbeitsbeginn bzw. in die Mittagspause gezogen: der Termin beginnt danach.
   const startsAt = workStart(dropped)
   const top = rect.top + (minutes / 60 + (startsAt.getTime() - dropped.getTime()) / 3_600_000) * HOUR_PX + PAD

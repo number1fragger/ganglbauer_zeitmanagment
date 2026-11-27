@@ -16,7 +16,7 @@ import CustomerTag from '../CustomerTag.vue'
 import RemainingTime from '../RemainingTime.vue'
 import AbsenceCard from './AbsenceCard.vue'
 import { workingHours } from '@/composables/useWorkingHours'
-import { gridStartHour } from '@/utils/calendar'
+import { gridMoment } from '@/utils/calendar'
 import { windowsOn } from '@/utils/workTime'
 import StatusChip from '../StatusChip.vue'
 
@@ -88,9 +88,7 @@ const heading = (day: Date) => {
 function createAt(day: Date): Date {
   const first = workingHours.value ? windowsOn(workingHours.value, day)[0] : undefined
   if (first) return first[0]
-  const start = new Date(day)
-  start.setHours(gridStartHour(), 0, 0, 0)
-  return start
+  return gridMoment(day, 0)
 }
 </script>
 

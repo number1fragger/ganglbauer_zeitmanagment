@@ -44,6 +44,9 @@ const movable = (segment: Segment) =>
   segment.kind === 'job' && !!props.draggable && (props.canDrag?.(segment.job) ?? true)
 const placed = computed(() => (props.layout ?? layoutLanes)(props.segments))
 const blocked = computed(() => blockedOn(props.day))
+
+/** Pause (z. B. Mittagspause) – im Unterschied zu Feierabend und arbeitsfreien Tagen. */
+const isBreak = (range: { label: string }) => !!range.label && !['Feierabend', 'Arbeitsfrei'].includes(range.label)
 const time = (date: Date) =>
   date.toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 
@@ -95,7 +98,7 @@ function style(item: Placed) {
  * Pausen innerhalb eines Termins (z. B. Auftrag 11–14 Uhr): die Mittagspause
  * wird im Block sichtbar ausgespart – dort wird nicht gearbeitet.
  */
-function breaksIn(item: Placed): { key: number; top: number; height: number; label: string }[] {
+function breaksIn(item: Placed): { key: number; top: number; height: number }[] {
   if (item.segment.kind !== 'job') return []
   const { from, to } = liveRange(item)
   return breaksOn(props.day)
@@ -104,7 +107,6 @@ function breaksIn(item: Placed): { key: number; top: number; height: number; lab
       key: pause.from,
       top: (pause.from - from) * HOUR_PX - 3,
       height: (pause.to - pause.from) * HOUR_PX,
-      label: pause.label,
     }))
 }
 
@@ -151,11 +153,11 @@ function onBackgroundClick(event: MouseEvent): void {
       v-for="range in blocked"
       :key="`${range.from}-${range.label}`"
       class="column__blocked"
-      :class="{ 'column__blocked--break': range.label && range.label !== 'Feierabend' }"
+      :class="{ 'column__blocked--break': isBreak(range) }"
       :style="{ top: `${hourToPx(range.from)}px`, height: `${(range.to - range.from) * HOUR_PX}px` }"
       :title="range.label ? `${range.label} – nicht verfügbar für Aufträge` : 'Außerhalb der Arbeitszeit'"
     >
-      <span v-if="range.label && range.to - range.from >= 0.5">{{ range.label }}</span>
+      <span v-if="range.label && range.to - range.from >= 0.5 && !isBreak(range)">{{ range.label }}</span>
     </div>
 
     <div
@@ -180,8 +182,7 @@ function onBackgroundClick(event: MouseEvent): void {
         class="column__item-break"
         :style="{ top: `${pause.top}px`, height: `${pause.height}px` }"
         aria-hidden="true"
-        ><span>{{ pause.label }}</span></span
-      >
+      />
       <template v-if="movable(item.segment)">
         <span
           v-if="item.segment.startsHere"
@@ -206,6 +207,15 @@ function onBackgroundClick(event: MouseEvent): void {
         >{{ resizeLabel }}</span
       >
     </div>
+    <!-- Ein Pausen-Schild je Tag, ueber den Auftraegen – auch wenn viele nebeneinander liegen. -->
+    <span
+      v-for="range in blocked.filter(isBreak)"
+      :key="`label-${range.from}`"
+      class="column__break-label"
+      :style="{ top: `${hourToPx(range.from) + 4}px` }"
+      aria-hidden="true"
+      >{{ range.label }}</span
+    >
     <div
       v-if="preview"
       class="column__preview"
@@ -291,12 +301,14 @@ function onBackgroundClick(event: MouseEvent): void {
 }
 
 /* Mittagspause innerhalb eines Termins: ausgespart, Termin laeuft danach weiter */
+/* Pause innerhalb eines Auftrags: nur Schraffur, das Schild steht einmal je Tag darueber. */
 .column__item-break {
   position: absolute;
   z-index: 1;
   left: 0;
   right: 0;
   display: flex;
+  overflow: hidden;
   align-items: center;
   justify-content: center;
   background:
@@ -306,10 +318,21 @@ function onBackgroundClick(event: MouseEvent): void {
   pointer-events: none;
 }
 
-.column__item-break span {
-  color: var(--faint);
+.column__break-label {
+  position: absolute;
+  z-index: 2;
+  right: 6px;
+  max-width: calc(100% - 12px);
+  overflow: hidden;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  color: var(--muted);
   font-size: 9px;
   font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 /* Ziehgriffe am oberen und unteren Rand */

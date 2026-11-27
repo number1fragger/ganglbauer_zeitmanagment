@@ -171,7 +171,9 @@ bzw. Ende in der Mittagspause wird wie bisher an den Pausenrand gelegt. Im Kalen
 dort „Feierabend – hier nicht möglich“ (`canStartAt`), der untere Rand stoppt beim Arbeitsschluss
 (`workingEndBefore`), ein Klick in den Feierabend legt den neuen Auftrag auf den nächsten
 Arbeitsbeginn. Ein Termin, der *über* die Mittagspause oder über Nacht läuft, ist in Ordnung – diese
-Zeit zählt nur nicht zur Dauer. Bestehende ältere Termine außerhalb der Arbeitszeit bleiben
+Zeit zählt nur nicht zur Dauer. Gezeichnet wird er nur in der Arbeitszeit (`withinWorkday` in
+`utils/calendar.ts`): am Tag bis zum Feierabend (Fr 13:15), an Wochenendtagen gar nicht – auch in
+der Monatsansicht. Bestehende ältere Termine außerhalb der Arbeitszeit bleiben
 unverändert und zeigen weiter einen Hinweis (Uhr-Symbol). Ausnahme: Startet jemand eine Aufgabe ohne
 Termin nach Feierabend, steht sie ab diesem Zeitpunkt im Kalender.
 

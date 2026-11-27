@@ -135,6 +135,33 @@ function clip(
   }
 }
 
+/**
+ * Ein Auftrag, der ueber Feierabend, Nacht oder Wochenende weiterlaeuft, wird
+ * nur in der Arbeitszeit gezeichnet: am Tag bis zum Feierabend (Fr 13:15),
+ * an arbeitsfreien Tagen gar nicht. Was dort wirklich beginnt oder endet
+ * (z. B. ein aelterer Termin am Samstag), bleibt sichtbar.
+ */
+function withinWorkday(
+  part: ReturnType<typeof clip>,
+  starts: Date,
+  ends: Date,
+  day: Date,
+): ReturnType<typeof clip> {
+  if (!part || !workingHours.value) return part
+  const windows = windowsOn(workingHours.value, day)
+  const first = windows[0]
+  const last = windows[windows.length - 1]
+  if (!first || !last) return part.startsHere || part.endsHere ? part : null
+
+  const close = hourOfDay(last[1])
+  // Laeuft nach Feierabend weiter (und begann davor): nur bis Feierabend zeigen.
+  if (ends > last[1] && starts < last[1] && part.to > close) {
+    if (close <= part.from) return null
+    return { ...part, to: close, endsHere: false }
+  }
+  return part
+}
+
 /** Teil eines Auftrags beim Zustaendigen an einem Tag (ohne Lehrling). */
 export function segmentOn(job: Job, day: Date): JobSegment | null {
   return jobSegmentsOn(job, day).find((s) => s.role === 'assignee') ?? null
@@ -143,7 +170,9 @@ export function segmentOn(job: Job, day: Date): JobSegment | null {
 /** Auftrag an einem Tag – beim Zustaendigen und, falls eingetragen, beim Lehrling. */
 export function jobSegmentsOn(job: Job, day: Date): JobSegment[] {
   if (!job.startsAt || !job.endsAt) return [] // Aufgabe ohne Termin
-  const part = clip(new Date(job.startsAt), new Date(job.endsAt), day)
+  const starts = new Date(job.startsAt)
+  const ends = new Date(job.endsAt)
+  const part = withinWorkday(clip(starts, ends, day), starts, ends, day)
   if (!part) return []
 
   const result: JobSegment[] = [

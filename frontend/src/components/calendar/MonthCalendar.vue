@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import type { Absence, Job, OverviewWorker } from '@/api/types'
 import { useNow } from '@/composables/useNow'
+import { jobSegmentsOn } from '@/utils/calendar'
 import { workerColor } from '@/utils/domain'
 import { addDays, isWeekend, sameDay, startOfDay, startOfMonth, startOfWeek } from '@/utils/time'
 import CustomerTag from '../CustomerTag.vue'
@@ -33,7 +34,8 @@ const cells = computed(() => {
   return Array.from({ length: count }, (_, i) => {
     const day = addDays(start, i)
     const next = addDays(day, 1)
-    const jobs = props.jobs.filter((job) => !!job.startsAt && !!job.endsAt && new Date(job.startsAt) < next && new Date(job.endsAt) > day)
+    // Wie Tag/Woche: ueber das Wochenende weiterlaufende Auftraege dort nicht zeigen.
+    const jobs = props.jobs.filter((job) => jobSegmentsOn(job, day).length > 0)
     const absences = (props.absences ?? []).filter((a) => new Date(a.startsAt) < next && new Date(a.endsAt) > day)
 
     return {

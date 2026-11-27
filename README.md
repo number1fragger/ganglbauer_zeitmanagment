@@ -301,7 +301,9 @@ ziehen. Chef oder Sekretärin wählen aus, was übernommen wird.
 In der Mittagspause stoppt eine laufende Zeiterfassung von selbst. **In den Feierabend und aufs
 Wochenende kann nichts eingetragen werden**: Beim Ziehen zeigt der Kalender dort „Feierabend – hier
 nicht möglich“, und das Speichern im Auftrag wird mit einem Hinweis abgelehnt. Ein Auftrag darf aber
-über Nacht weiterlaufen: 16:00 + 2 h endet am nächsten Morgen um 08:30. Die
+über Nacht oder übers Wochenende weiterlaufen: 16:00 + 2 h endet am nächsten Morgen um 08:30. Im
+Kalender steht er dann nur in der Arbeitszeit, also z. B. Freitag bis 13:15 und Montag ab 07:30 –
+nicht über dem Feierabend oder dem Wochenende. Die
 Zeiten ändert die IT an einer einzigen Stelle (siehe [docs/TECHNIK.md](docs/TECHNIK.md#arbeitszeiten)).
 
 ---

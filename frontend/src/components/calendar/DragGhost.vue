@@ -11,7 +11,7 @@ const day = (date: Date) =>
 /** Rueckmeldung waehrend des Ziehens: wohin die Arbeit kommt – oder dass es hier nicht geht. */
 const label = computed(() => {
   const target = drag.target
-  if (!target) return 'Hier nicht möglich – in Tag oder Woche ablegen'
+  if (!target) return drag.blocked ?? 'Hier nicht möglich – in Tag oder Woche ablegen'
   if (target.kind === 'unschedule') return 'Zurück in die To-do-Liste'
   return `${day(target.startsAt)}, ${time(target.startsAt)} Uhr`
 })

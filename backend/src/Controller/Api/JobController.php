@@ -468,7 +468,9 @@ final class JobController extends AbstractApiController
     /**
      * Termine abgeschlossener Arbeiten sind gesperrt; Termine begonnener
      * Arbeiten nur mit ausdruecklicher Bestaetigung aenderbar – damit nichts
-     * versehentlich (z. B. per Drag & Drop) verschoben wird.
+     * versehentlich (z. B. per Drag & Drop) verschoben wird. Ein neuer oder
+     * geaenderter Termin muss in der Arbeitszeit beginnen und enden – nicht im
+     * Feierabend, nicht am Wochenende (ueber Nacht laufen darf er).
      */
     private function guardSchedule(Job $job, ?\DateTimeImmutable $startsAt, ?\DateTimeImmutable $endsAt, bool $confirmed): void
     {
@@ -485,6 +487,14 @@ final class JobController extends AbstractApiController
 
         if ($job->isStarted() && !$confirmed) {
             throw new WorkflowException('Diese Arbeit wurde bereits begonnen. Den Termin bitte bewusst im Dialog ändern.');
+        }
+
+        if (null !== $startsAt && null !== $endsAt) {
+            // Pausenrand wie beim Speichern (Job::schedule), dann Beginn/Ende pruefen.
+            $outside = WorkingHours::warnings(...WorkingHours::fitAroundBreaks(LocalTime::of($startsAt), LocalTime::of($endsAt)));
+            if ([] !== $outside) {
+                throw new InvalidInputException(sprintf('In den Feierabend kann nichts eingetragen werden: %s Arbeitszeit: %s.', implode(' ', $outside), WorkingHours::summary()));
+            }
         }
     }
 }

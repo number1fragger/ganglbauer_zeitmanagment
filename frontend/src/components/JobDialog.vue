@@ -81,7 +81,7 @@ const started = computed(() => current.value?.started ?? false)
 const initialStart = props.job?.startsAt
   ? new Date(props.job.startsAt)
   : props.defaults?.startsAt
-    ? workStart(props.defaults.startsAt) // Klick in die Mittagspause -> nach der Pause
+    ? nextWorkStart(props.defaults.startsAt) // Klick in Pause oder Feierabend -> naechster Arbeitsbeginn
     : null
 const initialEnd = props.job?.endsAt
   ? new Date(props.job.endsAt)

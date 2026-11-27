@@ -1,7 +1,7 @@
 import { reactive } from 'vue'
 import type { Job } from '@/api/types'
 import { gridEndHour, gridMoment, gridStartHour, HOUR_PX, type ResizeEvent } from '@/utils/calendar'
-import { fitToWork } from '@/composables/useWorkingHours'
+import { canStartAt, fitToWork, workEndBefore, workStart } from '@/composables/useWorkingHours'
 import { fromDateKey, startOfDay } from '@/utils/time'
 
 const SNAP = 15
@@ -71,7 +71,10 @@ function onMove(event: PointerEvent): void {
   const rawMinutes = ((event.clientY - rect.top - PAD) / HOUR_PX) * 60
   const maxMinutes = (gridEndHour() - gridStartHour()) * 60
   const minutes = Math.min(Math.max(Math.round(rawMinutes / SNAP) * SNAP, 0), maxMinutes)
-  const moment = gridMoment(targetDay, minutes)
+  // Rand nicht in den Feierabend: Ende hoechstens Arbeitsschluss, Beginn nur in der Arbeitszeit.
+  const raw = gridMoment(targetDay, minutes)
+  const moment = resize.edge === 'end' ? workEndBefore(raw) : workStart(raw)
+  if (!moment || (resize.edge === 'start' && !canStartAt(moment))) return
 
   const start = new Date(job.startsAt)
   const end = new Date(job.endsAt)

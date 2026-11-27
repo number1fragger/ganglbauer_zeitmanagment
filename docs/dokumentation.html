@@ -174,6 +174,7 @@ footer.end { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--li
         <li><a href="#abwesenheit">Abwesenheiten</a></li>
         <li><a href="#aufgaben">Aufgaben-Board</a></li>
         <li><a href="#auswertung">Auswertung</a></li>
+        <li><a href="#meine-arbeit">Meine Arbeiten &amp; Meldungen</a></li>
         <li><a href="#bedienung">Bedienung &amp; Handy</a></li>
         <li><a href="#technik">Technik</a></li>
       </ol>
@@ -191,10 +192,11 @@ footer.end { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--li
           <table>
             <thead><tr><th>Rolle</th><th>Planung</th><th>Eigene Arbeiten</th><th>Abwesenheiten</th><th>Auswertung</th><th>Benutzer</th></tr></thead>
             <tbody>
-              <tr><td>Chef</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓ inkl. löschen</td></tr>
-              <tr><td>Sekretärin</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓</td><td class="no">–</td></tr>
-              <tr><td>Arbeiter</td><td class="no">–</td><td class="yes">✓</td><td class="no">–</td><td class="no">–</td><td class="no">–</td></tr>
-              <tr><td>Lehrling</td><td class="no">–</td><td class="yes">✓ + als Unterstützung</td><td class="no">–</td><td class="no">–</td><td class="no">–</td></tr>
+              <tr><td>Chef</td><td class="yes">✓</td><td class="no">– (startet/stoppt Zeit für alle)</td><td class="yes">✓</td><td class="yes">✓</td><td class="yes">✓ inkl. löschen</td></tr>
+              <tr><td>Sekretärin</td><td class="yes">✓</td><td class="no">– (startet/stoppt Zeit für alle)</td><td class="yes">✓</td><td class="yes">✓</td><td class="no">–</td></tr>
+              <tr><td>Arbeiter</td><td class="no">–</td><td class="yes">✓ + eigene Aufgaben, als 2. Person</td><td class="no">–</td><td class="no">–</td><td class="no">–</td></tr>
+              <tr><td>Lehrling</td><td class="no">–</td><td class="yes">✓ + eigene Aufgaben, als 2. Person</td><td class="no">–</td><td class="no">–</td><td class="no">–</td></tr>
+              <tr><td>Übersicht</td><td class="no">nur ansehen</td><td class="no">–</td><td class="no">–</td><td class="no">–</td><td class="no">–</td></tr>
             </tbody>
           </table>
         </div>
@@ -209,7 +211,8 @@ footer.end { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--li
         </figure>
         <ul class="points">
           <li><b>Jetzt in der Werkstatt:</b> jede Person mit laufender Arbeit oder dem Zeitpunkt, ab dem sie laut Kalender frei ist.</li>
-          <li><b>Hinweise:</b> Konflikte (z. B. Auftrag während eines Arzttermins) und Meldungen „braucht Arbeit“ mit Knopf zum Zuteilen.</li>
+          <li><b>Hinweise:</b> Konflikte (z. B. Auftrag während eines Arzttermins) und Meldungen „braucht Arbeit“ – mit „frei bis“ und freien Arbeitsstunden, falls angegeben – mit Knopf zum Zuteilen aus der To-do-Liste.</li>
+          <li><b>Stopp-Knopf</b> neben jeder laufenden Zeit: Chef und Sekretärin stoppen die Zeit jedes Mitarbeiters.</li>
           <li><b>Heute im Kalender</b> und <b>Aufgaben ohne Termin</b> mit Priorität.</li>
         </ul>
       </section>
@@ -226,9 +229,11 @@ footer.end { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--li
           <div class="day-scale"><span>07:30</span><span>12:00</span><span>13:00</span><span>17:00</span></div>
         </div>
         <ul class="points">
+          <li><b>Der Kalender beginnt um 07:30</b> (Arbeitsbeginn). <b>In den Feierabend und aufs Wochenende kann nichts eingetragen werden:</b> beim Ziehen steht dort „Feierabend – hier nicht möglich“, der untere Rand stoppt beim Arbeitsschluss. Über Nacht weiterlaufen darf ein Auftrag (16:00 + 2 h endet 08:30 am nächsten Tag).</li>
+          <li><b>Freitag</b> wird 07:30–13:15 ohne Mittagspause gearbeitet.</li>
           <li><b>Mittagspause wird immer freigehalten:</b> Ein Auftrag, der in die Pause gezogen wird, beginnt um 13:00. Ein Auftrag über Mittag behält seine Arbeitsstunden und zeigt die Pause sichtbar im Block.</li>
           <li><b>Dauer = Arbeitszeit:</b> 3 Stunden ab 11:00 enden um 15:00. Abende, Freitagnachmittag und Wochenenden werden übersprungen.</li>
-          <li><b>Kunde oben links</b> auf jeder Karte, darunter der Titel und die Kürzel von Zuständigem und Lehrling.</li>
+          <li><b>Kunde oben links</b> auf jeder Karte, darunter der Titel und die Kürzel von Zuständigem und zweiter Person.</li>
           <li><b>Konflikte</b> erscheinen als rote Leiste über dem Kalender, z. B. wenn jemand abwesend ist.</li>
         </ul>
       </section>
@@ -237,13 +242,14 @@ footer.end { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--li
         <header><span class="chapter">04</span><h2 class="title">Auftrag anlegen und bearbeiten</h2></header>
         <p class="lead">Im Auftragsdialog ist „Kunde“ das erste Feld. Der Kunde steht zusätzlich ganz oben links über der Überschrift, schon während man tippt.</p>
         <figure>
-          <img src="screenshots/04-auftrag.jpg" width="800" height="500" alt="Auftragsdialog mit Kunde, Titel, Zuständig, Lehrling, Priorität, geplanten Stunden und Termin" loading="lazy">
-          <figcaption><b>Auftragsdialog.</b> Links Kunde, Titel, Beschreibung und Zeiterfassung, rechts Zuständig, Lehrling, Priorität, geplante Stunden und Termin.</figcaption>
+          <img src="screenshots/04-auftrag.jpg" width="800" height="500" alt="Auftragsdialog mit Kunde, Titel, Zuständig, zweiter Person, Priorität, geplanten Stunden und Termin" loading="lazy">
+          <figcaption><b>Auftragsdialog.</b> Links Kunde, Titel, Beschreibung und Zeiterfassung, rechts Zuständig, zweite Person, Priorität, geplante Stunden und Termin. (Im Bild heißt das Feld noch „Lehrling“.)</figcaption>
         </figure>
         <ul class="points">
           <li><b>Geplante Stunden:</b> der erwartete Aufwand. Wird der Auftrag eingeplant, ergibt sich das Ende daraus automatisch.</li>
           <li><b>Beginn, Ende und Dauer</b> passen sich gegenseitig an, immer nach Arbeitszeit.</li>
-          <li><b>Lehrling</b> optional als zweite Person, der Auftrag erscheint dann auch in seinem Kalender.</li>
+          <li><b>Zweite Person</b> optional – ein weiterer Arbeiter oder Lehrling. Der Auftrag erscheint in beiden Kalendern, beide bekommen eine Meldung und erfassen ihre eigene Zeit.</li>
+          <li><b>Kein Termin im Feierabend:</b> Beginn und Ende müssen in der Arbeitszeit liegen, sonst lehnt das Speichern mit einem Hinweis ab.</li>
           <li><b>Vorschau vor dem Speichern:</b> Hinweise zu Arbeitszeit, Abwesenheit und – falls parallele Aufträge aus sind – wohin Aufträge rutschen.</li>
           <li><b>Zeiterfassung</b> mit Start, Pause und Abschluss; <b>Löschen</b> per Knopf oder <kbd>Entf</kbd>, immer mit Rückfrage.</li>
         </ul>
@@ -326,8 +332,19 @@ footer.end { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--li
         </ul>
       </section>
 
+      <section id="meine-arbeit">
+        <header><span class="chapter">10</span><h2 class="title">Meine Arbeiten und Meldungen</h2></header>
+        <p class="lead">Arbeiter und Lehrlinge sehen unter „Meine Arbeiten“ ihre Aufträge, starten und pausieren die Zeit und melden, wann sie neue Arbeit brauchen.</p>
+        <ul class="points">
+          <li><b>Starten, Pausieren, Abschließen:</b> pro Person läuft immer nur eine Zeit. Mo–Do stoppt sie um 12:00 von selbst.</li>
+          <li><b>Eigene Aufgabe anfangen:</b> Titel eingeben, „Jetzt starten“ – die Zeit läuft und die Aufgabe steht ab jetzt im eigenen Kalender.</li>
+          <li><b>Freie To-dos:</b> Aufgaben, die noch niemandem gehören. „Starten“ übernimmt sie und trägt sie ab jetzt in den Kalender ein, ohne andere Termine zu verschieben.</li>
+          <li><b>Brauche Arbeit:</b> ab einem der nächsten Werktage oder einem beliebigen Tag bis 12 Wochen voraus, optional „frei bis“ (z. B. nächste Woche Mittwoch).</li>
+          <li><b>Meldungen (Glocke):</b> „Neue Arbeit“, sobald einem ein Auftrag zugeteilt wird; „Zeit überschritten“ an Chef, Sekretärin und die Eingeteilten, wenn eine Arbeit länger läuft als geplant.</li>
+        </ul>
+      </section>
       <section id="bedienung">
-        <header><span class="chapter">10</span><h2 class="title">Bedienung, Tastatur und Handy</h2></header>
+        <header><span class="chapter">11</span><h2 class="title">Bedienung, Tastatur und Handy</h2></header>
         <div class="duo">
           <div style="display:grid; gap:18px; min-width:0">
             <p class="lead">Die App läuft am PC und am Handy, hell oder dunkel. Im Kalender gibt es Tastaturkürzel – sie wirken nicht, während man in einem Feld tippt.</p>
@@ -355,7 +372,7 @@ footer.end { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--li
       </section>
 
       <section id="technik">
-        <header><span class="chapter">11</span><h2 class="title">Technik</h2></header>
+        <header><span class="chapter">12</span><h2 class="title">Technik</h2></header>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Teil</th><th>Technik</th></tr></thead>
@@ -364,7 +381,7 @@ footer.end { margin-top: 64px; padding-top: 20px; border-top: 1px solid var(--li
               <tr><td>Frontend</td><td>Vue 3, TypeScript, Vite, Pinia</td></tr>
               <tr><td>Datenbank</td><td>MariaDB</td></tr>
               <tr><td>Betrieb</td><td>Docker (lokal / Server mit HTTPS über Caddy) oder Webspace (All-Inkl)</td></tr>
-              <tr><td>Tests</td><td>120 Backend-Tests (PHPUnit), 13 Frontend-Tests</td></tr>
+              <tr><td>Tests</td><td>140 Backend-Tests (PHPUnit), 20 Frontend-Tests</td></tr>
             </tbody>
           </table>
         </div>

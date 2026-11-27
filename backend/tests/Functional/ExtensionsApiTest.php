@@ -82,7 +82,7 @@ final class ExtensionsApiTest extends ApiTestCase
     }
 
     /** Planung in der Mittagspause oder nach Arbeitsschluss: gespeichert, aber mit Warnung. */
-    public function testPlanningOutsideWorkingHoursWarnsButIsSaved(): void
+    public function testNothingCanBeEnteredAfterHours(): void
     {
         // Die Mittagspause bleibt frei: ein Termin darin rutscht mit seiner Laenge dahinter.
         $lunch = $this->createJob(['startsAt' => '2026-09-28T12:15:00+02:00', 'endsAt' => '2026-09-28T13:00:00+02:00']);
@@ -90,13 +90,24 @@ final class ExtensionsApiTest extends ApiTestCase
         self::assertSame('13:00', $this->reload($lunch['id'])->getStartsAt()?->format('H:i'));
         self::assertSame('13:45', $this->reload($lunch['id'])->getEndsAt()?->format('H:i'));
 
-        // Ueberstunden am Abend sind erlaubt, werden aber gemeldet und nicht verschoben.
-        $evening = $this->createJob(['startsAt' => '2026-09-28T17:30:00+02:00', 'endsAt' => '2026-09-28T18:30:00+02:00']);
-        self::assertSame(['arbeitszeit', 'arbeitszeit'], array_column($evening['warnings'], 'type'));
-        self::assertSame('17:30', $this->reload($evening['id'])->getStartsAt()?->format('H:i'), 'nicht automatisch verschoben');
+        // Nicht in den Feierabend, nicht vor Arbeitsbeginn, nicht am Wochenende.
+        $job = ['title' => 'Abends', 'assigneeId' => $this->worker->getId()];
+        $error = $this->api('POST', '/api/jobs', $this->chef, $job + ['startsAt' => '2026-09-28T17:30:00+02:00', 'endsAt' => '2026-09-28T18:30:00+02:00'], 422);
+        self::assertStringContainsString('In den Feierabend kann nichts eingetragen werden', $error['title']);
+        $this->api('POST', '/api/jobs', $this->chef, $job + ['startsAt' => '2026-09-28T16:00:00+02:00', 'endsAt' => '2026-09-28T18:00:00+02:00'], 422);
+        $error = $this->api('POST', '/api/jobs', $this->chef, $job + ['startsAt' => '2026-10-02T13:00:00+02:00', 'endsAt' => '2026-10-02T15:00:00+02:00'], 422);
+        self::assertStringContainsString('Ende außerhalb der Arbeitszeit', $error['title']);
+        $this->api('POST', '/api/jobs', $this->chef, $job + ['startsAt' => '2026-10-03T09:00:00+02:00', 'durationMinutes' => 60], 422);
+        $this->api('POST', '/api/jobs', $this->chef, $job + ['startsAt' => '2026-09-28T07:00:00+02:00', 'durationMinutes' => 60], 422);
 
-        $friday = $this->createJob(['startsAt' => '2026-10-02T13:00:00+02:00', 'endsAt' => '2026-10-02T15:00:00+02:00']);
-        self::assertStringContainsString('Ende außerhalb der Arbeitszeit', $friday['warnings'][0]['message']);
+        // Auch Verschieben per Drag & Drop nicht.
+        $day = $this->createJob(['startsAt' => '2026-09-28T09:00:00+02:00', 'minutes' => 60]);
+        $this->api('PUT', "/api/jobs/{$day['id']}/schedule", $this->chef, ['startsAt' => '2026-09-28T17:15:00+02:00'], 422);
+        self::assertSame('09:00', $this->reload($day['id'])->getStartsAt()?->format('H:i'));
+
+        // Ueber Nacht laufen ist in Ordnung: 16:00 + 2 h endet am naechsten Morgen.
+        $overnight = $this->createJob(['startsAt' => '2026-09-28T16:00:00+02:00', 'durationMinutes' => 120]);
+        self::assertSame('2026-09-29 08:30', $this->reload($overnight['id'])->getEndsAt()?->format('Y-m-d H:i'));
 
         $check = $this->api('GET', '/api/jobs/check?startsAt='.urlencode('2026-09-28T11:00:00+02:00').'&durationMinutes=120', $this->chef);
         self::assertSame('2026-09-28T14:00:00+02:00', $check['endsAt']);

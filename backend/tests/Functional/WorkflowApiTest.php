@@ -213,23 +213,23 @@ final class WorkflowApiTest extends ApiTestCase
     /** 10 + 11: Frueher fertig – Folgearbeiten ruecken nach Bestaetigung nach vorne. */
     public function testEarlyCompletionProposesAndAppliesRescheduling(): void
     {
-        $first = $this->createJob(['title' => 'Service', 'startsAt' => '2026-09-28T07:00:00+02:00', 'minutes' => 120])['id'];
+        $first = $this->createJob(['title' => 'Service', 'startsAt' => '2026-09-28T07:30:00+02:00', 'minutes' => 90])['id'];
         $second = $this->createJob(['title' => 'Reifen', 'startsAt' => '2026-09-28T09:00:00+02:00', 'minutes' => 60])['id'];
         $third = $this->createJob(['title' => 'Ölwechsel', 'startsAt' => '2026-09-28T10:00:00+02:00', 'minutes' => 60])['id'];
         // Geplante Luecke: Kunde kommt erst um 13:00 – bleibt stehen.
         $later = $this->createJob(['title' => 'Kundentermin', 'startsAt' => '2026-09-28T13:00:00+02:00', 'minutes' => 60])['id'];
 
-        $this->at('2026-09-28 07:00');
+        $this->at('2026-09-28 07:30');
         $this->api('POST', "/api/jobs/$first/start", $this->worker);
-        $this->at('2026-09-28 08:10');
+        $this->at('2026-09-28 08:40');
         $this->api('POST', "/api/jobs/$first/complete", $this->worker);
 
         $preview = $this->api('GET', "/api/jobs/$first/follow-up", $this->chef);
         self::assertSame('earlier', $preview['direction']);
-        self::assertSame(-45, $preview['shiftMinutes']);
+        self::assertSame(-15, $preview['shiftMinutes']);
         self::assertSame([$second, $third], array_column($preview['moves'], 'jobId'));
-        self::assertSame('2026-09-28T08:15:00+02:00', $preview['moves'][0]['to']['startsAt']);
-        self::assertSame('2026-09-28T09:15:00+02:00', $preview['moves'][1]['to']['startsAt']);
+        self::assertSame('2026-09-28T08:45:00+02:00', $preview['moves'][0]['to']['startsAt']);
+        self::assertSame('2026-09-28T09:45:00+02:00', $preview['moves'][1]['to']['startsAt']);
 
         // Ein Arbeiter darf die Planung nicht selbst aendern.
         $this->api('POST', "/api/jobs/$first/follow-up", $this->worker, ['jobIds' => [$second, $third]], 403);
@@ -237,14 +237,14 @@ final class WorkflowApiTest extends ApiTestCase
         $result = $this->api('POST', "/api/jobs/$first/follow-up", $this->chef, ['jobIds' => [$second, $third]]);
         self::assertCount(2, $result['moved']);
 
-        self::assertSame('08:15', $this->reload($second)->getStartsAt()?->format('H:i'));
-        self::assertSame('10:15', $this->reload($third)->getEndsAt()?->format('H:i'));
+        self::assertSame('08:45', $this->reload($second)->getStartsAt()?->format('H:i'));
+        self::assertSame('10:45', $this->reload($third)->getEndsAt()?->format('H:i'));
         self::assertSame('13:00', $this->reload($later)->getStartsAt()?->format('H:i'));
 
         // Ist-Zeit der abgeschlossenen Arbeit bleibt unveraendert, ihr Termin zeigt das echte Ende.
         $done = $this->reload($first);
         self::assertSame(70 * 60, $done->getActualSeconds());
-        self::assertSame('08:15', $done->getEndsAt()?->format('H:i'));
+        self::assertSame('08:45', $done->getEndsAt()?->format('H:i'));
 
         // Danach gibt es keinen Vorschlag mehr.
         $this->api('GET', "/api/jobs/$first/follow-up", $this->chef, expected: 204);
@@ -252,10 +252,10 @@ final class WorkflowApiTest extends ApiTestCase
 
     public function testStartedFollowersAreNeverMoved(): void
     {
-        $first = $this->createJob(['startsAt' => '2026-09-28T07:00:00+02:00', 'minutes' => 120])['id'];
+        $first = $this->createJob(['startsAt' => '2026-09-28T07:30:00+02:00', 'minutes' => 90])['id'];
         $second = $this->createJob(['title' => 'Schon begonnen', 'startsAt' => '2026-09-28T09:00:00+02:00', 'minutes' => 60])['id'];
 
-        $this->at('2026-09-28 07:00');
+        $this->at('2026-09-28 07:30');
         $this->api('POST', "/api/jobs/$second/start", $this->worker);
         $this->api('POST', "/api/jobs/$second/pause", $this->worker);
         $this->api('POST', "/api/jobs/$first/start", $this->worker);
@@ -324,8 +324,8 @@ final class WorkflowApiTest extends ApiTestCase
 
         $this->api('PUT', "/api/jobs/$id", $this->chef, [
             'title' => 'Bremsen hinten',
-            'startsAt' => '2026-09-30T07:00:00+02:00',
-            'endsAt' => '2026-09-30T09:00:00+02:00',
+            'startsAt' => '2026-09-30T07:30:00+02:00',
+            'endsAt' => '2026-09-30T09:30:00+02:00',
             'assigneeId' => $this->worker->getId(),
         ]);
         self::assertTrue($this->reload($id)->isScheduled());

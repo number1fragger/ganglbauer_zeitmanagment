@@ -1,7 +1,7 @@
 import { reactive } from 'vue'
 import type { Job } from '@/api/types'
 import { endAfterMove, gridEndHour, gridMoment, gridStartHour, HOUR_PX, type MoveEvent } from '@/utils/calendar'
-import { workStart } from '@/composables/useWorkingHours'
+import { canStartAt, closedReason, workStart } from '@/composables/useWorkingHours'
 import { fromDateKey } from '@/utils/time'
 
 const SNAP = 15
@@ -33,6 +33,8 @@ export const drag = reactive({
   target: null as DropTarget | null,
   /** Lehrlings-Kopie eines Auftrags: nur die Zeit aendern, nie die Zustaendigkeit. */
   keepAssignee: false,
+  /** Warum hier nicht abgelegt werden kann (z. B. Feierabend) – fuer die Anzeige. */
+  blocked: null as string | null,
 })
 
 let origin = { x: 0, y: 0 }
@@ -73,6 +75,7 @@ function updateTarget(event: PointerEvent): void {
   const under = document.elementFromPoint(event.clientX, event.clientY)
 
   // Zurueck in die To-do-Liste: nur fuer eingeplante Arbeiten sinnvoll.
+  drag.blocked = null
   const todo = under?.closest<HTMLElement>('[data-drop-unschedule]')
   if (job && todo) {
     const rect = todo.getBoundingClientRect()
@@ -105,6 +108,12 @@ function updateTarget(event: PointerEvent): void {
   const dropped = gridMoment(day, minutes)
   // Vor Arbeitsbeginn bzw. in die Mittagspause gezogen: der Termin beginnt danach.
   const startsAt = workStart(dropped)
+  // In den Feierabend oder aufs Wochenende kann nichts eingetragen werden.
+  drag.blocked = canStartAt(startsAt) ? null : closedReason(startsAt)
+  if (drag.blocked) {
+    drag.target = null
+    return
+  }
   const top = rect.top + (minutes / 60 + (startsAt.getTime() - dropped.getTime()) / 3_600_000) * HOUR_PX + PAD
   const owner = column.dataset.dropAssignee
   const keep = owner === 'keep' || drag.keepAssignee
@@ -169,6 +178,6 @@ function removeListeners(): void {
 }
 
 function reset(): void {
-  Object.assign(drag, { job: null, active: false, dropping: false, target: null, keepAssignee: false })
+  Object.assign(drag, { job: null, active: false, dropping: false, target: null, keepAssignee: false, blocked: null })
   onDrop = null
 }

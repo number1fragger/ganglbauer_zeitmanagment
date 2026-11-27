@@ -5,7 +5,10 @@ import {
   endFor,
   fitAroundBreaks,
   nextWorkingStart,
+  isWorkingStart,
   startOnWorkday,
+  windowsOn,
+  workingEndBefore,
   timeWarnings,
   type WorkingHoursConfig,
 } from '@/utils/workTime'
@@ -40,6 +43,26 @@ export function workEnd(startsAt: Date, minutes: number): Date {
 /** Vor Arbeitsbeginn -> Arbeitsbeginn, in der Mittagspause -> Pausenende (vor dem Laden: unveraendert). */
 export function workStart(moment: Date): Date {
   return workingHours.value ? startOnWorkday(workingHours.value, moment) : moment
+}
+
+/**
+ * Darf hier ein Termin beginnen? Nicht im Feierabend, nicht am Wochenende
+ * (prueft das Backend genauso). Vor dem Laden: ja.
+ */
+export function canStartAt(moment: Date): boolean {
+  return !workingHours.value || isWorkingStart(workingHours.value, moment)
+}
+
+/** Grund, warum hier kein Termin beginnen darf – fuer die Anzeige beim Ziehen. */
+export function closedReason(moment: Date): string {
+  return workingHours.value && !windowsOn(workingHours.value, moment).length
+    ? 'Kein Arbeitstag – hier nicht möglich'
+    : 'Feierabend – hier nicht möglich'
+}
+
+/** Letztes moegliches Termin-Ende bis moment am selben Tag (Feierabend -> Arbeitsschluss). */
+export function workEndBefore(moment: Date): Date | null {
+  return workingHours.value ? workingEndBefore(workingHours.value, moment) : moment
 }
 
 /** Naechster Arbeitsbeginn ab moment (nach Feierabend: naechster Morgen). */

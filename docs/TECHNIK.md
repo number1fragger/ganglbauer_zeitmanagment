@@ -14,13 +14,13 @@ Regeln, Berechnungen, API und Entwicklung im Detail. Die Anleitung für den Betr
 
 ## Rollen
 
-| Rolle       | Planung | Eigene Arbeiten | Zeit ändern | Als Lehrling einteilbar | Abwesenheiten | Auswertung | Benutzer |
-| ----------- | :-----: | :-------------: | :---------: | :---------------------: | :-----------: | :--------: | :------: |
-| Chef        |    ✓    |        –        | ✓ (alle)    |            –            |       ✓       |     ✓      | ✓ (inkl. löschen) |
-| Sekretärin  |    ✓    |        –        | ✓ (alle)    |            –            |       ✓       |     ✓      |    –     |
-| Arbeiter    |    –    |        ✓        | ✓ (eigene)  |            –            |       –       |     –      |    –     |
-| Lehrling    |    –    |        ✓        | ✓ (eigene)  |            ✓            |       –       |     –      |    –     |
-| Übersicht   |    –    |        –        |      –      |            –            |       –       |     –      |    –     |
+| Rolle       | Planung | Eigene Arbeiten | Eigene Aufgabe | Zeit ändern | Als 2. Person einteilbar | Abwesenheiten | Auswertung | Benutzer |
+| ----------- | :-----: | :-------------: | :------------: | :---------: | :----------------------: | :-----------: | :--------: | :------: |
+| Chef        |    ✓    |        –        |       –        | ✓ (alle)    |            –             |       ✓       |     ✓      | ✓ (inkl. löschen) |
+| Sekretärin  |    ✓    |        –        |       –        | ✓ (alle)    |            –             |       ✓       |     ✓      |    –     |
+| Arbeiter    |    –    |        ✓        |       ✓        | ✓ (eigene)  |            ✓             |       –       |     –      |    –     |
+| Lehrling    |    –    |        ✓        |       ✓        | ✓ (eigene)  |            ✓             |       –       |     –      |    –     |
+| Übersicht   |    –    |        –        |       –        |      –      |            –             |       –       |     –      |    –     |
 
 - **Übersicht** (`uebersicht`, `ROLE_UEBERSICHT`): reines Anzeige-Konto, z. B. für einen Bildschirm
   in der Werkstatt. Sieht alle Kalender, Aufgaben und Abwesenheiten (ohne interne Notizen), kann nichts
@@ -40,17 +40,23 @@ Regeln, Berechnungen, API und Entwicklung im Detail. Die Anleitung für den Betr
 - **Länger ziehen über mehrere Tage:** Der untere Rand eines Termins lässt sich in der Wochenansicht
   nach rechts auf einen späteren Tag ziehen.
 
-Arbeiter starten, pausieren und schließen ihre eigenen Arbeiten ab; Planung (anlegen, verschieben,
-Umplanung anwenden, Abwesenheiten eintragen) bleibt Sekretärin und Chef vorbehalten.
+Arbeiter starten, pausieren und schließen ihre eigenen Arbeiten ab und legen eigene Aufgaben an
+(`POST /api/jobs/own`); Planung für andere (anlegen, verschieben, Umplanung anwenden, Abwesenheiten
+eintragen) bleibt Sekretärin und Chef vorbehalten.
 
 - **Zuteilen:** Zuständig sein können nur Arbeiter und Lehrlinge (`UserRole::worksInWorkshop()`,
   geprüft in `Job::setAssignee`). Chef, Sekretärin und Übersicht haben keine Kalenderspalte, kein
   „Meine Arbeiten“ und keine „Brauche Arbeit“-Anfragen. Bestehende Zuteilungen bleiben beim
   Bearbeiten erhalten.
 - **Zeit für andere:** Chef und Sekretärin (`UserRole::plans()`) starten, pausieren und schließen
-  ab wie der Zuständige; der Arbeitsabschnitt gehört immer dem Zuständigen
+  ab wie der Zuständige; der Arbeitsabschnitt gehört dann dem Zuständigen
   (`TimeTracker::workerFor`), seine andere laufende Arbeit wird pausiert. Nicht zugeteilte Arbeit
   kann die Planung nicht starten (409).
+- **Freie To-dos:** Aufträge ohne Termin und ohne Zuständigen (`GET /api/jobs/free`) darf jeder
+  Arbeiter und Lehrling ansehen und starten (`JobVoter`). Wer startet, wird zuständig.
+- **Gestartete To-dos kommen in den Kalender:** Wird ein Auftrag ohne Termin gestartet, plant
+  `TimeTracker::start` ihn ab der aktuellen Minute mit Restzeit bzw. geplanten Stunden ein
+  (sonst 60 Minuten) – ohne andere Termine zu verschieben („nebenbei“).
 - **„… braucht Arbeit“ zuteilen:** `AssignRequestDialog` plant ein To-do per
   `PUT /api/jobs/{id}/schedule` (Beginn = gewünschter Zeitpunkt, `changeAssignee`) und erledigt die
   Anfrage (`/fulfil`).
@@ -59,10 +65,9 @@ Umplanung anwenden, Abwesenheiten eintragen) bleibt Sekretärin und Chef vorbeha
   Migration `Version20261016090000` stellt bestehende Benutzer um (`vorarbeiter` → `sekretaerin`,
   Security-Rolle `ROLE_VORARBEITER` → `ROLE_SEKRETAERIN`). `app:create-user --role=vorarbeiter`
   wird weiterhin als Sekretärin angenommen.
-- **Lehrling** (`lehrling`, `ROLE_LEHRLING`): eigene Aufträge wie ein Arbeiter. Zusätzlich kann er
-  einem Auftrag als Unterstützung zugeordnet werden – dann sieht er den Auftrag in Kalender,
-  „Meine Arbeiten“ und den Details (`JobVoter::VIEW`), Zeiterfassung und Abschluss bleiben beim
-  Zuständigen (`JobVoter::WORK`). Nur Lehrlinge können so zugeordnet werden.
+- **Lehrling** (`lehrling`, `ROLE_LEHRLING`): Rechte wie ein Arbeiter; in der Tagesansicht stehen
+  Lehrlinge hinten. Wie jeder Arbeiter kann er als **zweite Person** bei einem Auftrag mitarbeiten
+  (siehe „Zweite Person am Auftrag“).
 
 Die Rechte prüft das Backend bei jeder Anfrage (`#[IsGranted]`, `JobVoter`).
 Der Vue-Router blendet Ansichten nur aus.
@@ -113,11 +118,26 @@ Tests: `./dev.sh test`
 | Dashboard      | Sekretärin+ | Wer arbeitet gerade woran, heute geplant, Hinweise (Konflikte, Umplanung, Anfragen) |
 | Kalender       | alle¹        | Links die To-do-Liste (Aufträge ohne Termin), rechts Tag/Woche/Monat. Drag & Drop zum Einplanen, mobil als Liste |
 | Aufgaben       | alle¹        | Kanban (Offen / In Bearbeitung / Abgeschlossen), Suche und Filter      |
-| Meine Arbeiten | Arbeiter, Lehrling, Sekretärin | Starten, Pausieren, Fortsetzen, Abschließen, „Brauche Arbeit“ |
+| Meine Arbeiten | Arbeiter, Lehrling | Starten, Pausieren, Fortsetzen, Abschließen, eigene Aufgabe anfangen, freie To-dos, „Brauche Arbeit“ (optional „frei bis“) |
 | Auswertung     | Sekretärin+ | Ist-Zeit je Arbeiter, je Tag und aufwändigste Aufträge                 |
 
 Hell/Dunkel/System lässt sich unten in der Seitenleiste (mobil oben) umschalten. Die Wahl
 wird im Browser und im Benutzerkonto gespeichert.
+
+### Meldungen
+
+Die Glocke (Seitenleiste unten, mobil oben; `NotificationBell`, `useNotifications`) fragt alle
+30 Sekunden `GET /api/notifications` ab – eine Abfrage für alle Glocken. Neue Meldungen erscheinen
+als Hinweis und, wenn erlaubt, als Mitteilung am Gerät; beim Öffnen gelten alle als gelesen
+(`POST /api/notifications/read`). Angelegt werden sie von `App\Service\Notifier`:
+
+- **Neue Arbeit** (`neue_arbeit`): wer bei einem Auftrag neu zuständig oder zweite Person wird
+  (Anlegen, Bearbeiten, Einplanen mit `changeAssignee`). Wer sich selbst zuteilt, bekommt keine.
+- **Zeitüberschreitung** (`zeitueberschreitung`): eine laufende Arbeit hat mehr Minuten als
+  geplant (geplante Stunden, sonst Termin-Dauer). Geprüft bei jeder Abfrage der Meldungen, einmal
+  pro Auftrag, an alle aktiven Chefs und Sekretärinnen und die eingeteilten Personen.
+
+Das Anzeige-Konto „Übersicht“ hat keine Glocke.
 
 ## Arbeitszeiten
 
@@ -136,13 +156,21 @@ Cronjob.
 
 Die Zeiten stehen **nur** in `backend/src/Util/WorkingHours.php`. Das Frontend lädt sie nach der
 Anmeldung über `GET /api/working-hours` (Kalenderraster, Schattierung, Dauer-Berechnung) – es gibt
-keine zweite Kopie. Der Kalender schattiert Mittagspause und Zeiten außerhalb der Arbeitszeit.
+keine zweite Kopie. Die Zeitachse beginnt genau beim frühesten Arbeitsbeginn (07:30, nicht schon
+um 07:00) und endet zur vollen Stunde nach Arbeitsschluss; die Rasterlinien liegen auf vollen
+Stunden. Der Kalender schattiert Mittagspause und Zeiten außerhalb der Arbeitszeit. Wird ein Auftrag
+vor Arbeitsbeginn oder in die Mittagspause gezogen, beginnt er danach (`startOnWorkday`).
 
-Termine dürfen bewusst außerhalb der Arbeitszeit liegen – es wird **gewarnt, nicht verhindert oder
-verschoben**: Liegt Beginn oder Ende in der Mittagspause, vor 07:30, nach Arbeitsschluss oder am
-Wochenende, zeigen Dialog (vor dem Speichern), Rückmeldung nach dem Speichern und ein Uhr-Symbol am
-Kalendereintrag einen Hinweis. Ein Termin, der *über* die Mittagspause oder über Nacht läuft, ist in
-Ordnung – diese Zeit zählt nur nicht zur Dauer.
+**Nichts in den Feierabend:** Ein neuer oder geänderter Termin muss in der Arbeitszeit beginnen
+und enden – nicht vor 07:30, nicht nach Arbeitsschluss, nicht am Wochenende. Das Backend lehnt
+sonst mit 422 ab (`JobController::guardSchedule`, nach dem Pausenrand wie beim Speichern); Beginn
+bzw. Ende in der Mittagspause wird wie bisher an den Pausenrand gelegt. Im Kalender zeigt das Ziehen
+dort „Feierabend – hier nicht möglich“ (`canStartAt`), der untere Rand stoppt beim Arbeitsschluss
+(`workingEndBefore`), ein Klick in den Feierabend legt den neuen Auftrag auf den nächsten
+Arbeitsbeginn. Ein Termin, der *über* die Mittagspause oder über Nacht läuft, ist in Ordnung – diese
+Zeit zählt nur nicht zur Dauer. Bestehende ältere Termine außerhalb der Arbeitszeit bleiben
+unverändert und zeigen weiter einen Hinweis (Uhr-Symbol). Ausnahme: Startet jemand eine Aufgabe ohne
+Termin nach Feierabend, steht sie ab diesem Zeitpunkt im Kalender.
 
 ## Aufgaben, Termine und Ist-Zeit
 
@@ -165,9 +193,6 @@ Beginn und Ende berechnet; Dauer und Termin können daher nie auseinanderlaufen.
   Fr 13:00 + 3 h → Mo 09:30.
 - **Beginn ändern** (auch Verschieben im Kalender) → die Dauer bleibt, das Ende rückt nach.
 - **Ende ändern** (auch Ziehen am unteren Rand) → die Dauer wird neu berechnet.
-- Beginnt ein Termin bewusst **außerhalb** der Arbeitszeit (z. B. Samstag 09:00), zählt die Uhrzeit
-  (Samstag 09:00 + 2 h = 11:00) – sonst würde er unbemerkt auf Montag springen. Dazu gibt es eine
-  Warnung.
 - Die API nimmt beim Anlegen/Einplanen entweder `endsAt` oder `durationMinutes` (Arbeitsminuten).
   Dieselben Regeln rechnen im Frontend (`frontend/src/utils/workTime.ts`) und im Backend
   (`WorkingHours`); beide sind mit denselben Fällen getestet.
@@ -191,7 +216,7 @@ anklickbar/ziehbar). Ob das ein Konflikt ist, hängt von der Einstellung **Paral
 
 - **Erlaubt:** Gleichzeitige Aufträge derselben Person sind gewollt – kein Hinweis, keine Markierung,
   kein Eintrag in der Konfliktliste.
-- **Nicht erlaubt:** Überschneidungen (auch über den Lehrling) sind rot umrandet und schraffiert, und
+- **Nicht erlaubt:** Überschneidungen (auch über die zweite Person) sind rot umrandet und schraffiert, und
   eine Hinweisleiste über dem Kalender nennt, wer wann doppelt eingeplant ist. Neue Überschneidungen
   löst das Backend beim Einplanen ohnehin durch Verschieben auf.
 
@@ -207,11 +232,11 @@ legt fest, ob sich Aufträge einer Person überschneiden dürfen.
 
 - **Erlaubt (Standard):** Überschneidungen werden gespeichert und gelten nicht als Konflikt (siehe oben).
 - **Nicht erlaubt:** Ein Mitarbeiter kann immer nur eine Aufgabe gleichzeitig bearbeiten. Das gilt für
-  den Zuständigen und den Lehrling – beide sind mit jedem Auftrag, an dem sie beteiligt sind, belegt.
+  den Zuständigen und die zweite Person – beide sind mit jedem Auftrag, an dem sie beteiligt sind, belegt.
   Überschneidet ein neuer oder verschobener Auftrag einen anderen, rutscht der spätere nach hinten.
   Jeder Auftrag behält dabei seine Arbeitszeit; Mittagspause (12–13 Uhr), Feierabend, Freitag ab
   13:15 Uhr und das Wochenende werden übersprungen, lange Aufträge laufen am nächsten Arbeitstag weiter.
-  Wandert ein Auftrag mit Lehrling, werden auch die folgenden Aufträge des Lehrlings geprüft (Kaskade).
+  Wandert ein Auftrag mit zweiter Person, werden auch deren folgende Aufträge geprüft (Kaskade).
   Verschobene Aufträge weichen außerdem Abwesenheiten (Urlaub, Arzttermin, …) aller Beteiligten aus;
   nur wegen einer Abwesenheit wird aber nie verschoben – sie bleibt ein Hinweis.
 - **Nie verschoben werden** Aufträge, an denen schon gearbeitet wird oder die erledigt sind, sowie
@@ -226,14 +251,20 @@ legt fest, ob sich Aufträge einer Person überschneiden dürfen.
   Mit `"dryRun": true` im `PUT /api/settings` wird nichts gespeichert, `shifted` zeigt nur, was
   verschoben würde. Findet sich kein freier Termin, antwortet das Backend mit 422.
 
-### Lehrling am Auftrag
+### Zweite Person am Auftrag
 
-Im Auftrag gibt es neben „Zuständig“ das Feld **Lehrling** (optional). Die Auswahl enthält nur
-Benutzer mit der Rolle Lehrling; das Backend prüft das zusätzlich (`Job::setApprentice`). Zuständige
-Person und Lehrling müssen verschieden sein. Der Auftrag erscheint in der Tagesansicht in beiden
-Spalten (die Lehrlings-Kopie ist gestrichelt und als „Lehrling“ markiert), in der Woche in beiden
-Spuren – beide verweisen auf denselben Auftrag. Eine Lehrlings-Rolle kann nicht geändert werden,
-solange der Lehrling noch offenen Aufträgen zugeordnet ist.
+Im Auftrag gibt es neben „Zuständig“ das Feld **Zweite Person** (optional) – ein weiterer Arbeiter
+oder Lehrling (`Job::setApprentice`, die Spalte heißt aus historischen Gründen `apprentice_id`).
+Zuständige und zweite Person müssen verschieden sein. Der Auftrag erscheint in der Tagesansicht in
+beiden Spalten (die Kopie ist gestrichelt und als „2. Person“ markiert), in der Woche in beiden
+Spuren – beide verweisen auf denselben Auftrag.
+
+- **Zeiterfassung:** Beide starten, pausieren und schließen ab (`JobVoter::WORK`); jeder Start
+  legt einen eigenen Arbeitsabschnitt an. Pausieren beendet nur den eigenen Abschnitt
+  (`TimeTracker::pause($job, $by)`), die Planung pausiert alle. `Job.runningUserIds` sagt dem
+  Frontend, für wen gerade Zeit läuft. Die Ist-Zeit des Auftrags ist die Summe aller Abschnitte.
+- Wer noch bei offenen Aufträgen als zweite Person eingetragen ist, kann nicht in eine Rolle
+  außerhalb der Werkstatt (Chef, Sekretärin, Übersicht) geändert werden.
 
 ### Urlaub und persönliche Termine
 
@@ -307,7 +338,7 @@ Der Chef kann Benutzer im Dialog „Benutzer bearbeiten“ endgültig löschen (
 nur `ROLE_CHEF`). Vorher zeigt eine Sicherheitsabfrage, was passiert, und verlangt die Eingabe des
 Benutzernamens. Löschstrategie (`App\Service\UserDeletion`, eine Transaktion):
 
-- Aufträge bleiben erhalten; die Zuteilung (zuständig/Lehrling) wird entfernt.
+- Aufträge bleiben erhalten; die Zuteilung (zuständig/zweite Person) wird entfernt.
 - Arbeitsabschnitte bleiben als Ist-Zeit-Nachweis mit dem gespeicherten Namen (`time_entry.user_name`).
 - „Brauche Arbeit“-Anfragen bleiben für die Statistik (offene werden zurückgezogen).
 - Abwesenheiten der Person werden gelöscht; von ihr angelegte Abwesenheiten anderer bleiben.
@@ -325,6 +356,11 @@ keinen Datensatz. Ändert ein Mitarbeiter eine noch offene Anfrage, wird derselb
 (vorher entstand ein neuer und der alte wurde zurückgezogen). Zurückgezogene Anfragen zählen nicht –
 dadurch zählen auch die älteren Datensätze richtig. Es werden nur gespeicherte Anfragen ausgewertet.
 
+**Frei bis:** Optional gibt der Mitarbeiter an, bis zu welchem Tag er frei ist
+(`work_request.free_until`, Feierabend dieses Tages). Dashboard, Kalender-Hinweise und der
+Zuteilen-Dialog zeigen dazu die freie Arbeitszeit in Stunden. Wird die Anfrage geändert, gilt
+der neue Wert (ohne Angabe: keiner).
+
 ## Datenbank
 
 Migrationen liegen in `backend/migrations/`:
@@ -340,6 +376,9 @@ Migrationen liegen in `backend/migrations/`:
   `work_request` (mit den bestehenden Namen befüllt). Diese beiden Tabellen verweisen beim Löschen
   eines Benutzers künftig auf `NULL` statt mitgelöscht zu werden. Nichts wird gelöscht; `down()`
   bricht ab, falls inzwischen Daten existieren, die das alte Schema nicht speichern kann.
+- `Version20261127100000` ergänzt die Tabelle `notification` (Meldungen; beim Löschen eines
+  Benutzers mitgelöscht, beim Löschen eines Auftrags bleibt die Meldung ohne Verweis) und
+  `work_request.free_until`. Es werden keine Daten geändert.
 
 Beim Docker-Start läuft die Migration automatisch, lokal:
 
@@ -362,16 +401,20 @@ JWT-Schlüssel selbst unter `backend/var/jwt-test/`.
 | GET         | `/api/jobs?from=&to=`                     | alle¹           | Kalender (nur eingeplante Arbeiten)    |
 | GET         | `/api/jobs/board?assignee=&priority=&q=&doneDays=` | alle¹  | Aufgabenverwaltung (mit und ohne Termin) |
 | GET         | `/api/jobs/mine`                          | alle            | Meine offenen Arbeiten + heute erledigt |
-| GET         | `/api/jobs/{id}`                          | Zuständige², Lehrling | Details inkl. Arbeitsabschnitte und Hinweise |
+| GET         | `/api/jobs/free`                          | Arbeiter, Lehrling | Freie To-dos (ohne Termin, ohne Zuständigen) |
+| POST        | `/api/jobs/own`                           | Arbeiter, Lehrling | Eigene Aufgabe anlegen, mit `start: true` gleich starten |
+| GET         | `/api/jobs/{id}`                          | Eingeteilte²    | Details inkl. Arbeitsabschnitte und Hinweise |
 | POST        | `/api/jobs`, PUT/DELETE `/api/jobs/{id}`  | Sekretärin+    | Arbeiten anlegen/planen (nur Titel Pflicht) |
 | PUT/DELETE  | `/api/jobs/{id}/schedule`                 | Sekretärin+    | Einplanen/verschieben bzw. aus dem Kalender nehmen |
-| POST        | `/api/jobs/{id}/start`                    | zugeteilter Arbeiter | Starten bzw. Fortsetzen           |
-| POST        | `/api/jobs/{id}/pause`                    | Zuständige²     | Pausieren                              |
-| POST        | `/api/jobs/{id}/complete`, `/reopen`      | Zuständige²     | Abschließen bzw. wieder öffnen         |
-| GET/POST    | `/api/jobs/{id}/follow-up`                | Zuständige² / Sekretärin+ | Umplanungsvorschlag ansehen / anwenden |
+| POST        | `/api/jobs/{id}/start`                    | Eingeteilte²    | Starten bzw. Fortsetzen (freie To-dos: jeder Arbeiter) |
+| POST        | `/api/jobs/{id}/pause`                    | Eingeteilte²    | Pausieren (eigener Abschnitt; Planung: alle) |
+| POST        | `/api/jobs/{id}/complete`, `/reopen`      | Eingeteilte²    | Abschließen bzw. wieder öffnen         |
+| GET/POST    | `/api/jobs/{id}/follow-up`                | Eingeteilte² / Sekretärin+ | Umplanungsvorschlag ansehen / anwenden |
 | POST        | `/api/time/stop`                          | alle            | Eigene laufende Zeiterfassung stoppen  |
 | PUT         | `/api/me/preferences`                     | alle            | Farbschema (light/dark/system)         |
-| POST        | `/api/work-requests`                      | alle            | „Brauche Arbeit“ ab morgen (F7, F8)    |
+| POST        | `/api/work-requests`                      | Arbeiter, Lehrling | „Brauche Arbeit“ ab morgen (F7, F8), optional `freeUntil` |
+| GET         | `/api/notifications`                      | alle            | Eigene Meldungen (prüft vorher Zeitüberschreitungen) |
+| POST        | `/api/notifications/read`                 | alle            | Alle eigenen Meldungen als gelesen markieren |
 | GET         | `/api/overview`                           | Sekretärin+    | Frei ab (laut Kalender), Anfragen, Konflikte, Umplanung |
 | GET         | `/api/reports/ist-zeit?from=&to=`         | Sekretärin+    | Auswertung der Ist-Zeit                |
 | GET/POST/PUT | `/api/users`                             | Chef            | Benutzer & Rechte                      |
@@ -383,5 +426,5 @@ JWT-Schlüssel selbst unter `backend/var/jwt-test/`.
 | POST/PUT/DELETE | `/api/absences`, `/api/absences/{id}`  | Sekretärin+     | Urlaub/persönliche Termine verwalten   |
 | GET         | `/api/reports/arbeitsanfragen?from=&to=`  | Sekretärin+     | Statistik der Arbeitsanfragen          |
 
-¹ Arbeiter und Lehrlinge sehen nur ihre eigenen Arbeiten (Lehrlinge auch die, bei denen sie als Lehrling eingetragen sind) und ihre eigenen Abwesenheiten.
-² Der zugeteilte Arbeiter oder Sekretärin/Chef.
+¹ Arbeiter und Lehrlinge sehen nur ihre eigenen Arbeiten (auch die, bei denen sie als zweite Person eingetragen sind) und ihre eigenen Abwesenheiten.
+² Zuständige oder zweite Person – oder Sekretärin/Chef.

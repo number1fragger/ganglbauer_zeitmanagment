@@ -134,8 +134,8 @@ Läuft im Browser auf PC, Tablet und Handy, ohne Installation auf den Geräten.
 
 Beim Ziehen zeigt der Termin Uhrzeit und Dauer an, bei mehrtägigen auch den Wochentag. Die
 Mittagspause und der Feierabend zählen nicht zur Dauer: Mo 15:00 + 4 h endet Di 09:30.
-Wer einen Auftrag ganz oben vor Arbeitsbeginn ablegt, bekommt 07:30 als Beginn, in der Mittagspause
-13:00.
+Der Kalender beginnt um 07:30 (Arbeitsbeginn); wer einen Auftrag in die Mittagspause zieht, bekommt
+13:00 als Beginn. In den Feierabend und aufs Wochenende lässt er sich nicht ziehen.
 
 **Angefangene Aufträge** (schon Zeit erfasst, aber pausiert) lassen sich ebenfalls verschieben.
 Die App fragt vorher nach und zeigt, wie viel schon gearbeitet wurde. Eingeplant wird dann nur noch
@@ -294,8 +294,10 @@ ziehen. Chef oder Sekretärin wählen aus, was übernommen wird.
 | Freitag | 07:30 – 13:15 | keine (durchgehend) |
 | Samstag, Sonntag | arbeitsfrei | |
 
-In der Mittagspause stoppt eine laufende Zeiterfassung von selbst. Termine außerhalb dieser
-Zeiten sind möglich. Die App warnt dann, verhindert sie aber nicht. Die
+In der Mittagspause stoppt eine laufende Zeiterfassung von selbst. **In den Feierabend und aufs
+Wochenende kann nichts eingetragen werden**: Beim Ziehen zeigt der Kalender dort „Feierabend – hier
+nicht möglich“, und das Speichern im Auftrag wird mit einem Hinweis abgelehnt. Ein Auftrag darf aber
+über Nacht weiterlaufen: 16:00 + 2 h endet am nächsten Morgen um 08:30. Die
 Zeiten ändert die IT an einer einzigen Stelle (siehe [docs/TECHNIK.md](docs/TECHNIK.md#arbeitszeiten)).
 
 ---

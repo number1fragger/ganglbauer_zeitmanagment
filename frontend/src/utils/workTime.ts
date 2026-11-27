@@ -131,6 +131,20 @@ export function skipBreak(config: WorkingHoursConfig, moment: Date): Date {
 }
 
 /**
+ * Letztes moegliches Ende bis moment am selben Tag: in der Arbeitszeit bleibt
+ * es, im Feierabend bzw. in der Pause wird es auf das Ende davor gelegt
+ * (z. B. 18:00 -> 17:00). null vor Arbeitsbeginn oder an arbeitsfreien Tagen.
+ */
+export function workingEndBefore(config: WorkingHoursConfig, moment: Date): Date | null {
+  let last: Date | null = null
+  for (const [start, end] of windowsOn(config, moment)) {
+    if (moment <= start) break
+    last = moment < end ? moment : end
+  }
+  return last
+}
+
+/**
  * Beginn eines Termins an einem Arbeitstag: vor Arbeitsbeginn -> Arbeitsbeginn
  * (z. B. 07:00 -> 07:30), in einer Pause -> Pausenende, sonst unveraendert.
  */

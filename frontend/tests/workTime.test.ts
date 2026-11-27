@@ -13,6 +13,7 @@ import {
   nextWorkingStart,
   skipBreak,
   startOnWorkday,
+  workingEndBefore,
   timeWarnings,
   windowsOn,
   type WorkingHoursConfig,
@@ -132,4 +133,17 @@ test('In den Kalender gezogen: Beginn vor 07:30 wird 07:30, in der Pause nach de
   assert.equal(start('2026-09-28 12:15'), '2026-09-28 13:00', 'Mittagspause')
   assert.equal(start('2026-10-02 07:00'), '2026-10-02 07:30', 'Freitag')
   assert.equal(start('2026-10-03 07:00'), '2026-10-03 07:00', 'Samstag bleibt')
+})
+
+test('Termin-Ende nicht im Feierabend: auf Arbeitsschluss bzw. Pausenbeginn begrenzt', () => {
+  const end = (value: string) => {
+    const result = workingEndBefore(config, d(value))
+    return result ? fmt(result) : null
+  }
+  assert.equal(end('2026-09-28 16:00'), '2026-09-28 16:00', 'in der Arbeitszeit bleibt es')
+  assert.equal(end('2026-09-28 18:30'), '2026-09-28 17:00', 'Feierabend -> Arbeitsschluss')
+  assert.equal(end('2026-09-28 12:30'), '2026-09-28 12:00', 'Mittagspause -> Pausenbeginn')
+  assert.equal(end('2026-10-02 15:00'), '2026-10-02 13:15', 'Freitag')
+  assert.equal(end('2026-09-28 07:00'), null, 'vor Arbeitsbeginn')
+  assert.equal(end('2026-10-03 10:00'), null, 'Samstag')
 })

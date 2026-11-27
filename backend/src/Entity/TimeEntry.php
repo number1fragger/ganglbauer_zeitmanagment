@@ -155,8 +155,11 @@ class TimeEntry
 
     /**
      * Spaetestes Ende eines offenen Abschnitts: der Beginn der naechsten Pause
-     * am Starttag (die Zeit stoppt mittags von selbst), sonst 20:00 am
-     * Starttag, mindestens aber vier Stunden nach dem Start.
+     * am Starttag (die Zeit stoppt mittags von selbst), sonst der Feierabend
+     * des Starttags (Mo–Do 17:00, Fr 13:15) – in den Feierabend laeuft keine
+     * Zeit. Nur ein Abschnitt, der schon ausserhalb der Arbeitszeit begann
+     * (aeltere Daten), endet wie frueher um 20:00, mindestens vier Stunden
+     * nach dem Start.
      */
     public function autoCloseAt(): \DateTimeImmutable
     {
@@ -166,6 +169,11 @@ class TimeEntry
             if ($this->startedAt < $breakStart) {
                 return $breakStart;
             }
+        }
+
+        $dayEnd = WorkingHours::dayEnd($this->startedAt);
+        if (null !== $dayEnd && $this->startedAt < $dayEnd) {
+            return $dayEnd;
         }
 
         $evening = $this->startedAt->setTime(self::AUTO_CLOSE_HOUR, 0);

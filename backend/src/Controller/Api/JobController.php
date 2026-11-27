@@ -143,6 +143,9 @@ final class JobController extends AbstractApiController
         if (!$user->getRole()->worksInWorkshop()) {
             throw $this->createAccessDeniedException('Eigene Aufgaben legen Arbeiter und Lehrlinge an.');
         }
+        if ($input->start) {
+            $tracker->assertNotAfterHours(); // sonst entstuende die Aufgabe, ohne zu laufen
+        }
 
         $job = (new Job())
             ->setTitle($input->title)

@@ -149,7 +149,10 @@ Das Anzeige-Konto „Übersicht“ hat keine Glocke.
 
 Pausen gelten je Wochentag (4. Feld in `WorkingHours::BREAKS`, im API-Feld `breaks[].days`),
 Freitag hat keine. Eine laufende Zeiterfassung endet zu Beginn der nächsten Pause des Starttags
-von selbst (`TimeEntry::autoCloseAt`, sonst wie bisher 20:00); `Job.runningUntil` liefert den
+von selbst, sonst am Feierabend des Starttags (Mo–Do 17:00, Fr 13:15; `TimeEntry::autoCloseAt`).
+Auch wer später stoppt, bekommt nur bis dorthin Zeit, und der Termin wächst beim Überziehen höchstens
+bis dorthin mit (`TimeTracker::extendToEnd`, `extendOverruns`). Nach Feierabend und am Wochenende
+startet keine Zeit (409, `TimeTracker::assertNotAfterHours`); vor Arbeitsbeginn schon. `Job.runningUntil` liefert den
 Zeitpunkt, damit die Live-Uhr im Frontend dort anhält. Geschlossen werden solche Abschnitte beim
 nächsten Laden von Kalender/Aufgaben/„Meine Arbeiten“ (`TimeTracker::extendOverruns`) bzw. per
 Cronjob.
@@ -311,9 +314,10 @@ kann einen Termin haben oder nicht.
   Wochenenden liegen *zwischen* den Abschnitten und zählen daher nie. Beispiel: Mo 09–12 und
   Di 08–11 ergeben 6 Stunden, nicht 26.
 - Pro Arbeiter läuft höchstens ein Abschnitt. Wer eine andere Arbeit startet, pausiert die bisherige.
-- **Vergessen zu pausieren?** Ein offener Abschnitt zählt höchstens bis 20:00 Uhr am Starttag
-  (mindestens 4 Stunden nach dem Start) und wird dort automatisch beendet (`auto_closed = 1`,
-  im Dialog als „auto. beendet“ markiert).
+- **Vergessen zu pausieren?** Ein offener Abschnitt zählt höchstens bis zur nächsten Pause bzw.
+  bis zum Feierabend des Starttags und wird dort automatisch beendet (`auto_closed = 1`, im Dialog
+  als „auto. beendet“ markiert). Nur ältere Abschnitte, die schon nach Feierabend begannen, enden
+  wie früher um 20:00 (mindestens 4 Stunden nach dem Start).
 - **Doppelklicks und parallele Anfragen:** Jede Aktion läuft in einer Transaktion mit Zeilensperre
   (`SELECT … FOR UPDATE` auf Arbeiter bzw. Arbeit) und ist idempotent – zweimal „Starten“ legt nur
   einen Abschnitt an, zweimal „Abschließen“ liefert 409. Das Frontend schickt dieselbe Aktion

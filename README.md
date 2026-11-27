@@ -227,8 +227,10 @@ Nach dem Anmelden öffnet sich **Meine Arbeiten**, die eigene Liste für heute u
   die vorige automatisch.
 - **Mittagspause:** Montag bis Donnerstag stoppt die Zeit um 12:00 von selbst, nach der Pause
   auf **Fortsetzen** tippen. Freitag wird ohne Pause durchgearbeitet.
-- **Vergessen zu pausieren?** Die App beendet die Zeiterfassung spätestens um 20:00 Uhr und
-  markiert sie als „auto. beendet“.
+- **Feierabend:** Die Zeit stoppt am Feierabend von selbst (Mo–Do 17:00, Fr 13:15) und wird als
+  „auto. beendet“ markiert. Wer später auf Pausieren tippt, bekommt trotzdem nur bis dorthin Zeit,
+  und der Termin wächst nicht in den Feierabend. Nach Feierabend und am Wochenende lässt sich keine
+  Zeit starten.
 - Am Handy funktioniert alles genauso.
 
 <img src="docs/screenshots/10-handy.jpg" alt="Handy-Ansicht" width="280">
@@ -266,6 +268,8 @@ die folgenden Aufträge dieses Mitarbeiters **rücken im selben Takt nach hinten
 
 - Die Mittagspause wird übersprungen: Was über 12:00 hinausgeht, läuft ab 13:00 weiter.
 - Um 12:00 stoppt die laufende Zeit ohnehin von selbst (Montag bis Donnerstag).
+- Am Feierabend (Mo–Do 17:00, Fr 13:15) stoppt die Zeit, und der Termin wächst nicht weiter in den
+  Feierabend hinein.
 - Aufträge, die **bewusst parallel** laufen, bleiben, wo sie sind.
 - Andere Mitarbeiter sind nicht betroffen.
 

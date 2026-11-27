@@ -186,14 +186,42 @@ final class WorkflowApiTest extends ApiTestCase
 
         $this->at('2026-09-29 07:00');
         $next = $this->api('GET', "/api/jobs/$id", $this->worker);
-        self::assertSame(5 * 60, $next['actualMinutes'], 'gekappt um 20:00');
+        self::assertSame(2 * 60, $next['actualMinutes'], 'gekappt am Feierabend um 17:00');
 
         // Der naechste Start beendet den vergessenen Abschnitt sauber und beginnt einen neuen.
         $this->api('POST', "/api/jobs/$id/start", $this->worker);
         $detail = $this->api('GET', "/api/jobs/$id", $this->worker);
         self::assertCount(2, $detail['timeEntries']);
         self::assertTrue($detail['timeEntries'][0]['autoClosed']);
-        self::assertSame(5 * 3600, $detail['timeEntries'][0]['durationSeconds']);
+        self::assertSame(2 * 3600, $detail['timeEntries'][0]['durationSeconds']);
+    }
+
+    /** Freitag nach 13:15: keine Zeit und kein Termin im Feierabend. */
+    public function testNothingRunsIntoFeierabend(): void
+    {
+        $id = $this->createJob(['startsAt' => '2026-10-02T10:00:00+02:00', 'minutes' => 180])['id'];
+
+        $this->at('2026-10-02 10:00');
+        $this->api('POST', "/api/jobs/$id/start", $this->worker);
+
+        // Ueberzogen: der Termin waechst mit, aber nur bis zum Feierabend.
+        $this->at('2026-10-02 13:15:00');
+        $this->api('GET', '/api/jobs/mine', $this->worker);
+        self::assertSame('13:15', $this->reload($id)->getEndsAt()?->format('H:i'));
+
+        // Erst um 13:17 gestoppt: Zeit und Termin enden um 13:15.
+        $this->at('2026-10-02 13:17:49');
+        $paused = $this->api('POST', "/api/jobs/$id/pause", $this->worker);
+        self::assertSame('2026-10-02T13:15:00+02:00', $paused['endsAt']);
+        self::assertSame(195, $paused['actualMinutes']);
+
+        // Nach Feierabend und am Wochenende startet keine Zeit.
+        $error = $this->api('POST', "/api/jobs/$id/start", $this->worker, expected: 409);
+        self::assertStringContainsString('Feierabend', $error['title']);
+        $this->at('2026-10-03 09:00');
+        $this->api('POST', "/api/jobs/$id/start", $this->worker, expected: 409);
+        $this->api('POST', '/api/jobs/own', $this->worker, ['title' => 'Samstag'], 409);
+        self::assertSame(0, (int) $this->em->getConnection()->fetchOne("SELECT COUNT(*) FROM job WHERE title = 'Samstag'"));
     }
 
     /** Berechtigungen: nur der zugeteilte Arbeiter startet; fremde Arbeiten sind tabu. */

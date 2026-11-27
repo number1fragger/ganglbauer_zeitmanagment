@@ -7,6 +7,7 @@ use App\Entity\TimeEntry;
 use App\Entity\User;
 use App\Exception\WorkflowException;
 use App\Repository\TimeEntryRepository;
+use App\Util\WorkingHours;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
@@ -69,6 +70,7 @@ class TimeTracker
             $worker = $this->workerFor($user, $job);
             $this->em->refresh($worker, LockMode::PESSIMISTIC_WRITE);
             $now = $this->now();
+            $this->assertNotAfterHours();
 
             foreach ($this->runningOf($worker, $now) as $running) {
                 if ($running->getJob() === $job) {
@@ -78,7 +80,9 @@ class TimeTracker
             }
 
             if (!$job->isScheduled()) {
-                $job->schedule($now->setTime((int) $now->format('H'), (int) $now->format('i')));
+                // Ab jetzt (vor Arbeitsbeginn: ab Arbeitsbeginn) in den Kalender.
+                $from = WorkingHours::nextWorkingMoment($now);
+                $job->schedule($from->setTime((int) $from->format('H'), (int) $from->format('i')));
             }
             $this->rememberPlannedMinutes($job);
             $this->em->persist(new TimeEntry($worker, $job, $now));
@@ -86,6 +90,21 @@ class TimeTracker
         });
 
         return $job;
+    }
+
+    /**
+     * Nach Feierabend und am Wochenende startet keine Zeit (vor Arbeitsbeginn
+     * schon – sie zaehlt ab dem Start).
+     *
+     * @throws WorkflowException
+     */
+    public function assertNotAfterHours(): void
+    {
+        $now = $this->now();
+        $dayEnd = WorkingHours::dayEnd($now);
+        if (null === $dayEnd || $now >= $dayEnd) {
+            throw new WorkflowException(sprintf('Feierabend – die Zeiterfassung startet erst wieder zur Arbeitszeit (%s).', WorkingHours::summary()));
+        }
     }
 
     /** Fuer wen laeuft die Zeit? Nicht zugeteilte Arbeit uebernimmt, wer sie startet. */
@@ -121,8 +140,7 @@ class TimeTracker
             $this->em->refresh($job, LockMode::PESSIMISTIC_WRITE);
             $now = $this->now();
             $own = null !== $by && !$by->getRole()->plans() && $job->involves($by) ? $by : null;
-            $this->stopRunningOf($job, $now, $own);
-            $this->extend($job, $now);
+            $this->extendToEnd($job, $this->stopRunningOf($job, $now, $own));
         });
 
         return $job;
@@ -142,8 +160,7 @@ class TimeTracker
             }
 
             $now = $this->now();
-            $this->stopRunningOf($job, $now);
-            $this->extend($job, $now);
+            $this->extendToEnd($job, $this->stopRunningOf($job, $now));
             $job->complete($now);
         });
 
@@ -217,7 +234,8 @@ class TimeTracker
             $job = $entry->getJob();
             $end = $job->getEndsAt();
             if (null !== $end && $now >= $end && !\in_array($job, $extended, true)) {
-                $this->extend($job, $until);
+                // Nie ueber das Ende der laufenden Zeit hinaus (Pause, Feierabend).
+                $this->extend($job, min($until, $entry->autoCloseAt()));
                 $extended[] = $job;
             }
         }
@@ -226,6 +244,14 @@ class TimeTracker
         }
 
         return $extended;
+    }
+
+    /** Termin bis zum Ende der eben gestoppten Zeit verlaengern (nichts gestoppt: nichts). */
+    private function extendToEnd(Job $job, ?\DateTimeImmutable $end): void
+    {
+        if (null !== $end) {
+            $this->extend($job, $end);
+        }
     }
 
     /** Termin bis $until verlaengern und Folgearbeiten nach hinten schieben. */
@@ -254,13 +280,22 @@ class TimeTracker
         return $now->setTimestamp(intdiv($now->getTimestamp(), $step) * $step + $step);
     }
 
-    private function stopRunningOf(Job $job, \DateTimeImmutable $now, ?User $only = null): void
+    /**
+     * Laufende Abschnitte beenden (am Feierabend bzw. Pausenbeginn gekappt).
+     *
+     * @return \DateTimeImmutable|null das spaeteste Ende – null, wenn nichts lief
+     */
+    private function stopRunningOf(Job $job, \DateTimeImmutable $now, ?User $only = null): ?\DateTimeImmutable
     {
+        $latest = null;
         foreach ($this->entries->findRunningForJob($job) as $entry) {
             if (null === $only || $entry->getUser() === $only) {
-                $entry->stop($now);
+                $end = $entry->stop($now)->getEndedAt();
+                $latest = null === $latest || $end > $latest ? $end : $latest;
             }
         }
+
+        return $latest;
     }
 
     /**

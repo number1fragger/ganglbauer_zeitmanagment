@@ -66,32 +66,37 @@ final class TimeEntryTest extends TestCase
         self::assertSame('2026-01-07 12:00', $entry->getEndedAt()?->format('Y-m-d H:i'));
     }
 
-    public function testStartedDuringLunchRunsUntilEvening(): void
+    public function testStartedDuringLunchRunsUntilFeierabend(): void
     {
         $entry = $this->entry(new \DateTimeImmutable('2026-01-07 12:20:00'));
 
-        self::assertSame('2026-01-07 20:00', $entry->autoCloseAt()->format('Y-m-d H:i'));
+        self::assertSame('2026-01-07 17:00', $entry->autoCloseAt()->format('Y-m-d H:i'));
     }
 
-    /** Freitag ohne Mittagspause – die Zeit laeuft durch. */
-    public function testFridayHasNoLunchStop(): void
+    /** Freitag ohne Mittagspause – die Zeit laeuft durch bis zum Feierabend um 13:15. */
+    public function testFridayHasNoLunchStopButStopsAtFeierabend(): void
     {
         $entry = $this->entry(new \DateTimeImmutable('2026-01-09 08:00:00'));
 
         self::assertFalse($entry->closeIfStale(new \DateTimeImmutable('2026-01-09 12:30:00')));
-        self::assertSame('2026-01-09 20:00', $entry->autoCloseAt()->format('Y-m-d H:i'));
+        self::assertSame('2026-01-09 13:15', $entry->autoCloseAt()->format('Y-m-d H:i'));
+
+        // Um 13:17 gestoppt: gezaehlt wird nur bis 13:15.
+        $entry->stop(new \DateTimeImmutable('2026-01-09 13:17:49'));
+        self::assertSame('2026-01-09 13:15', $entry->getEndedAt()?->format('Y-m-d H:i'));
+        self::assertTrue($entry->isAutoClosed());
     }
 
-    /** Vergessen zu stoppen: ueber Nacht entsteht keine Arbeitszeit. */
-    public function testForgottenEntryIsCappedInTheEvening(): void
+    /** Vergessen zu stoppen: in den Feierabend und ueber Nacht entsteht keine Arbeitszeit. */
+    public function testForgottenEntryIsCappedAtFeierabend(): void
     {
         $entry = $this->entry(new \DateTimeImmutable('2026-01-07 13:00:00'));
         $nextMorning = new \DateTimeImmutable('2026-01-08 07:30:00');
 
-        self::assertSame(7 * 3600, $entry->getDurationSeconds($nextMorning));
+        self::assertSame(4 * 3600, $entry->getDurationSeconds($nextMorning));
         self::assertTrue($entry->closeIfStale($nextMorning));
         self::assertTrue($entry->isAutoClosed());
-        self::assertSame('2026-01-07 20:00', $entry->getEndedAt()?->format('Y-m-d H:i'));
+        self::assertSame('2026-01-07 17:00', $entry->getEndedAt()?->format('Y-m-d H:i'));
     }
 
     public function testLateStartIsCappedAfterFourHours(): void

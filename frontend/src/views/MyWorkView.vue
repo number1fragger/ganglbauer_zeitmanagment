@@ -13,8 +13,8 @@ import { useJobActions } from '@/composables/useJobActions'
 import { useNow } from '@/composables/useNow'
 import { toast } from '@/composables/useToast'
 import { useAuthStore } from '@/stores/auth'
-import { workingHours } from '@/composables/useWorkingHours'
-import { isDone, plannedMinutesOf, priorityWeight } from '@/utils/domain'
+import { describeFreeTime, workingHours } from '@/composables/useWorkingHours'
+import { isDone, isRunningFor, plannedMinutesOf, priorityWeight } from '@/utils/domain'
 import { windowsOn } from '@/utils/workTime'
 import {
   addDays,
@@ -32,12 +32,14 @@ import {
 
 /**
  * Arbeiter-Ansicht: eigene Arbeiten starten, pausieren, fortsetzen und
- * abschliessen – plus "Ich brauche neue Arbeit" (F7/F8).
+ * abschliessen, eigene Aufgabe anlegen und gleich anfangen, freie To-dos
+ * nebenbei starten – plus "Ich brauche neue Arbeit" (F7/F8).
  */
 const auth = useAuthStore()
 const now = useNow(30_000)
 
 const jobs = ref<Job[]>([])
+const freeTodos = ref<Job[]>([])
 const status = ref<WorkerStatus | null>(null)
 const request = ref<WorkRequest | null>(null)
 const error = ref('')
@@ -46,8 +48,9 @@ const busyKey = ref<string | null>(null)
 
 async function load(): Promise<void> {
   try {
-    ;[jobs.value, status.value, request.value] = await Promise.all([
+    ;[jobs.value, freeTodos.value, status.value, request.value] = await Promise.all([
       jobsApi.mine(),
+      jobsApi.free(),
       authApi.status(),
       requestsApi.mine(),
     ])
@@ -72,10 +75,8 @@ const actions = useJobActions(() => load())
 const today = computed(() => startOfDay(now.value))
 const tomorrow = computed(() => addDays(today.value, 1))
 
-/** Eigene laufende Arbeit – nicht die des Zustaendigen, bei der man nur als Lehrling dabei ist. */
-const running = computed(
-  () => jobs.value.find((job) => job.running && job.assignee?.id === auth.user?.id) ?? null,
-)
+/** Arbeit, an der gerade die eigene Zeit laeuft (auch als zweite Person). */
+const running = computed(() => jobs.value.find((job) => isRunningFor(job, auth.user)) ?? null)
 
 const byImportance = (a: Job, b: Job) =>
   (a.startsAt ?? '9999').localeCompare(b.startsAt ?? '9999') ||
@@ -107,6 +108,12 @@ const groups = computed(() => {
       jobs: open.filter((job) => !job.scheduled && job.status !== 'in_arbeit').sort(byImportance),
     },
     {
+      key: 'free',
+      title: 'Freie To-dos',
+      hint: 'niemandem zugeteilt – Starten übernimmt sie ab jetzt in deinen Kalender',
+      jobs: [...freeTodos.value].sort(byImportance),
+    },
+    {
       key: 'later',
       title: 'Später im Kalender',
       hint: '',
@@ -133,10 +140,29 @@ const todayLabel = computed(() =>
 )
 
 const finishText = computed(() =>
-  status.value
-    ? `Kalender frei ab ${describeMoment(new Date(status.value.availableFrom))}`
-    : '',
+  status.value ? `Kalender frei ab ${describeMoment(new Date(status.value.availableFrom))}` : '',
 )
+
+// ---- Eigene Aufgabe: selbst anlegen und gleich anfangen ----------------------
+
+const own = ref({ title: '', hours: '' })
+
+async function startOwn(start: boolean): Promise<void> {
+  const title = own.value.title.trim()
+  if (!title) return
+  const hours = Number(String(own.value.hours).replace(',', '.'))
+  await act(
+    'own',
+    () =>
+      jobsApi.createOwn({
+        title,
+        plannedMinutes: hours > 0 ? Math.round(hours * 60) : null,
+        start,
+      }),
+    start ? `„${title}“ läuft – steht ab jetzt im Kalender.` : `„${title}“ angelegt (ohne Termin).`,
+  )
+  own.value = { title: '', hours: '' }
+}
 
 // ---- Detail -----------------------------------------------------------------
 
@@ -177,7 +203,13 @@ function dayParts(day: Date): { morning: Date; afternoon: Date | null; end: Date
 }
 
 function slotOf(at: Date): Slot {
-  return { key: at.toISOString(), label: slotLabel(at), detail: `${formatDayMonth(at)} · ab ${formatTime(at)}`, at, locked: false }
+  return {
+    key: at.toISOString(),
+    label: slotLabel(at),
+    detail: `${formatDayMonth(at)} · ab ${formatTime(at)}`,
+    at,
+    locked: false,
+  }
 }
 
 /** Drei waehlbare Zeitpunkte ab dem naechsten Werktag; heute ist zu kurzfristig. */
@@ -185,7 +217,13 @@ const slots = computed<Slot[]>(() => {
   const first = dayParts(nextWorkday(now.value))
   const second = dayParts(nextWorkday(nextWorkday(now.value)))
   const third = dayParts(nextWorkday(nextWorkday(nextWorkday(now.value))))
-  const options = [first?.morning, first?.afternoon, second?.morning, second?.afternoon, third?.morning]
+  const options = [
+    first?.morning,
+    first?.afternoon,
+    second?.morning,
+    second?.afternoon,
+    third?.morning,
+  ]
     .filter((date): date is Date => !!date)
     .slice(0, 3)
     .map(slotOf)
@@ -230,7 +268,9 @@ const customHint = computed(() => {
   if (customDay.value < customMin.value) return 'Frühestens für den nächsten Werktag.'
   if (customDay.value > customMax.value) return `Höchstens ${MAX_WEEKS_AHEAD} Wochen im Voraus.`
   if (!customParts.value) return 'An diesem Tag wird nicht gearbeitet.'
-  return customAt.value ? `${slotLabel(customAt.value)}, ${formatDayMonth(customAt.value)} ab ${formatTime(customAt.value)}` : ''
+  return customAt.value
+    ? `${slotLabel(customAt.value)}, ${formatDayMonth(customAt.value)} ab ${formatTime(customAt.value)}`
+    : ''
 })
 
 const requestCustom = () => customAt.value && requestWork(slotOf(customAt.value))
@@ -252,11 +292,27 @@ async function act(key: string, action: () => Promise<unknown>, success: string)
   }
 }
 
+// ---- Frei bis: Arbeit fuer mehr Zeit, z. B. bis naechste Woche Mittwoch ------
+
+const freeDay = ref('')
+
+/** Feierabend des gewaehlten Tages – null ohne Angabe oder an arbeitsfreien Tagen. */
+const freeUntil = computed<Date | null>(() => {
+  const day = fromDateKey(freeDay.value)
+  return day ? (dayParts(day)?.end ?? null) : null
+})
+
+const freeHint = computed(() => {
+  if (!freeDay.value) return 'Optional – dann weiß die Planung, wie viel Arbeit du brauchst.'
+  if (!freeUntil.value) return 'An diesem Tag wird nicht gearbeitet.'
+  return `Gilt für die nächste Anfrage: ${describeFreeTime(slots.value[0]?.at ?? now.value, freeUntil.value)}.`
+})
+
 const requestWork = (slot: Slot) =>
   act(
     slot.key,
-    () => requestsApi.create(slot.at),
-    `Angefragt: ${slot.label}. Die Planung ist informiert.`,
+    () => requestsApi.create(slot.at, freeUntil.value),
+    `Angefragt: ${slot.label}${freeUntil.value ? `, frei bis ${formatDayMonth(freeUntil.value)}` : ''}. Die Planung ist informiert.`,
   )
 
 const withdraw = () =>
@@ -282,8 +338,10 @@ const withdraw = () =>
           <div class="now__clock">
             <LiveDuration :job="running" clock />
             <small
-              >Ist-Zeit gesamt<template v-if="running.workedDays > 1"> · an {{ running.workedDays }} Tagen</template
-              ><template v-if="plannedMinutesOf(running) !== null"> · <RemainingTime :job="running" /></template
+              >Ist-Zeit gesamt<template v-if="running.workedDays > 1">
+                · an {{ running.workedDays }} Tagen</template
+              ><template v-if="plannedMinutesOf(running) !== null">
+                · <RemainingTime :job="running" /></template
             ></small>
           </div>
           <div class="now__actions">
@@ -313,6 +371,43 @@ const withdraw = () =>
             >
           </p>
         </section>
+
+        <form v-if="!loading" class="own card" @submit.prevent="startOwn(true)">
+          <span class="field__label">Eigene Aufgabe anfangen</span>
+          <div class="own__row">
+            <input
+              v-model="own.title"
+              class="input"
+              maxlength="150"
+              placeholder="z. B. Werkstatt aufräumen, Ersatzteil holen …"
+              aria-label="Titel der eigenen Aufgabe"
+            />
+            <input
+              v-model="own.hours"
+              class="input own__hours"
+              inputmode="decimal"
+              placeholder="Std."
+              aria-label="Geplante Stunden (optional)"
+            />
+            <button
+              class="btn btn--primary btn--small"
+              :disabled="!own.title.trim() || busyKey !== null"
+            >
+              <AppIcon name="play" :size="12" /> Jetzt starten
+            </button>
+          </div>
+          <small class="muted"
+            >Die Zeit läuft sofort und die Aufgabe steht ab jetzt in deinem Kalender.
+            <button
+              type="button"
+              class="link"
+              :disabled="!own.title.trim() || busyKey !== null"
+              @click="startOwn(false)"
+            >
+              Nur anlegen
+            </button></small
+          >
+        </form>
 
         <template v-if="loading">
           <div v-for="n in 3" :key="n" class="skeleton my-work__skeleton" />
@@ -356,6 +451,21 @@ const withdraw = () =>
           <h2 class="section-title"><AppIcon name="hand" :size="16" /> Ich brauche neue Arbeit</h2>
           <p class="section-sub">Anfrage frühestens einen Tag im Voraus möglich</p>
 
+          <label class="request__free">
+            <span class="field__label"
+              >Frei bis <small>(optional, z. B. nächste Woche Mittwoch)</small></span
+            >
+            <input
+              v-model="freeDay"
+              class="input"
+              type="date"
+              :min="customMin"
+              :max="customMax"
+              aria-label="Frei bis einschließlich"
+            />
+            <small class="muted">{{ freeHint }}</small>
+          </label>
+
           <ul class="slots">
             <li
               v-for="slot in slots"
@@ -395,7 +505,10 @@ const withdraw = () =>
               />
               <select v-model="customPart" class="input" aria-label="Tageszeit">
                 <option value="morning">früh</option>
-                <option value="afternoon" :disabled="customParts !== null && !customParts.afternoon">
+                <option
+                  value="afternoon"
+                  :disabled="customParts !== null && !customParts.afternoon"
+                >
                   Nachmittag
                 </option>
               </select>
@@ -407,7 +520,13 @@ const withdraw = () =>
           </form>
 
           <p v-if="request" class="request__current">
-            Angefragt: {{ describeMoment(new Date(request.neededAt)) }}.
+            Angefragt: {{ describeMoment(new Date(request.neededAt))
+            }}<template v-if="request.freeUntil"
+              >,
+              {{
+                describeFreeTime(new Date(request.neededAt), new Date(request.freeUntil))
+              }}</template
+            >.
             <button class="link" :disabled="busyKey !== null" @click="withdraw">
               Zurückziehen
             </button>
@@ -590,6 +709,34 @@ const withdraw = () =>
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.own {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+}
+
+.own__row {
+  display: grid;
+  grid-template-columns: 1fr 70px auto;
+  gap: 8px;
+}
+
+@media (max-width: 520px) {
+  .own__row {
+    grid-template-columns: 1fr 70px;
+  }
+
+  .own__row .btn {
+    grid-column: 1 / -1;
+  }
+}
+
+.request__free {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
 }
 
 .request__custom {

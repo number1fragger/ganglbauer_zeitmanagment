@@ -168,16 +168,19 @@ final class JobTest extends TestCase
         self::assertNull((new Job())->getWorkMinutes());
     }
 
-    public function testOnlyApprenticesCanBeAssignedAsApprentice(): void
+    public function testSecondPersonIsAWorkerOrApprentice(): void
     {
         $apprentice = (new User())->setFirstName('Lukas')->setLastName('Wimmer')->setRole(UserRole::Apprentice);
         $job = (new Job())->setApprentice($apprentice);
         self::assertSame($apprentice, $job->getApprentice());
 
+        $worker = (new User())->setFirstName('Anton')->setLastName('Huber')->setRole(UserRole::Worker);
+        self::assertSame($worker, $job->setApprentice($worker)->getApprentice());
+
         $job->setApprentice(null);
         self::assertNull($job->getApprentice());
 
         $this->expectException(InvalidInputException::class);
-        $job->setApprentice((new User())->setFirstName('Anton')->setLastName('Huber')->setRole(UserRole::Worker));
+        $job->setApprentice((new User())->setFirstName('Clara')->setLastName('Fuchs')->setRole(UserRole::Secretary));
     }
 }

@@ -19,7 +19,7 @@ use Psr\Clock\ClockInterface;
  * Benutzer endgueltig loeschen – ohne verwaiste Datensaetze und ohne die
  * Historie der Werkstatt zu verlieren:
  *
- *  - Auftraege bleiben erhalten; war die Person zustaendig oder als Lehrling
+ *  - Auftraege bleiben erhalten; war die Person zustaendig oder als zweite Person
  *    eingetragen, wird die Zuordnung entfernt (offene Auftraege erscheinen
  *    danach als "Nicht zugeteilt").
  *  - Arbeitsabschnitte (Ist-Zeit) bleiben als Nachweis erhalten, mit dem

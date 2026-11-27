@@ -104,8 +104,9 @@ function updateTarget(event: PointerEvent): void {
   const minutes = Math.min(Math.max(Math.round(rawMinutes / SNAP) * SNAP, 0), maxMinutes)
   const dropped = startOfDay(day)
   dropped.setHours(gridStartHour(), minutes)
-  // In die Mittagspause gezogen: der Termin beginnt nach der Pause.
+  // Vor Arbeitsbeginn bzw. in die Mittagspause gezogen: der Termin beginnt danach.
   const startsAt = workStart(dropped)
+  const top = rect.top + (minutes / 60 + (startsAt.getTime() - dropped.getTime()) / 3_600_000) * HOUR_PX + PAD
   const owner = column.dataset.dropAssignee
   const keep = owner === 'keep' || drag.keepAssignee
 
@@ -118,7 +119,7 @@ function updateTarget(event: PointerEvent): void {
     endsAt: endAfterMove(job, startsAt),
     left: rect.left + 4,
     width: rect.width - 8,
-    top: rect.top + (minutes / 60) * HOUR_PX + PAD,
+    top,
   }
 }
 

@@ -10,7 +10,8 @@ use Symfony\Component\Serializer\Attribute\Groups;
 
 /**
  * F7/F8 – "Brauche Arbeit": Ein Arbeiter meldet, ab wann er wieder eine
- * neue Arbeit braucht. Frueheste Anfrage ist der naechste Kalendertag,
+ * neue Arbeit braucht – optional auch, bis wann er frei ist (freeUntil, z. B.
+ * "bis naechste Woche Mittwoch"), damit eine passend grosse Arbeit kommt. Frueheste Anfrage ist der naechste Kalendertag,
  * damit noch ein Kunde in die Werkstatt bestellt werden kann.
  *
  * Zaehlregel fuer die Statistik: Jede abgeschickte Anfrage ist genau ein
@@ -43,6 +44,11 @@ class WorkRequest
     #[ORM\Column]
     #[Groups(['request:read'])]
     private \DateTimeImmutable $neededAt;
+
+    /** Optional: frei bis einschliesslich diesem Tag (Arbeit fuer mehr Zeit). */
+    #[ORM\Column(nullable: true)]
+    #[Groups(['request:read'])]
+    private ?\DateTimeImmutable $freeUntil = null;
 
     #[ORM\Column(type: 'string', length: 20, enumType: WorkRequestStatus::class)]
     #[Groups(['request:read'])]
@@ -116,6 +122,28 @@ class WorkRequest
     public function getNeededAt(): \DateTimeImmutable
     {
         return $this->neededAt;
+    }
+
+    public function getFreeUntil(): ?\DateTimeImmutable
+    {
+        return $this->freeUntil;
+    }
+
+    /**
+     * Frei bis (null = ohne Angabe). Muss nach dem Beginn der Anfrage liegen.
+     *
+     * @throws \DomainException
+     */
+    public function setFreeUntil(?\DateTimeImmutable $freeUntil): static
+    {
+        $freeUntil = null !== $freeUntil ? LocalTime::of($freeUntil) : null;
+        if (null !== $freeUntil && $freeUntil <= $this->neededAt) {
+            throw new \DomainException('„Frei bis“ muss nach dem Beginn liegen.');
+        }
+
+        $this->freeUntil = $freeUntil;
+
+        return $this;
     }
 
     public function getStatus(): WorkRequestStatus

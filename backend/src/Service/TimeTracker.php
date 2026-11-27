@@ -30,6 +30,10 @@ use Psr\Clock\ClockInterface;
  *    (siehe TimeEntry::autoCloseAt()).
  *  - Beim ersten Start merkt sich die Arbeit ihre geplante Dauer (falls keine
  *    angegeben war: die des Termins) – daraus ergibt sich die Restzeit.
+ *  - Wird eine Aufgabe ohne Termin (To-do) gestartet, kommt sie ab jetzt in
+ *    den Kalender – auch "nebenbei", ohne andere Termine zu verschieben.
+ *  - Zustaendige und zweite Person erfassen jede ihre eigene Zeit; Pausieren
+ *    beendet nur den eigenen Abschnitt, die Planung pausiert alle.
  *  - Dauert eine Arbeit laenger als geplant, waechst ihr Termin mit und die
  *    danach geplanten Arbeiten derselben Personen rutschen nach hinten
  *    (beim Pausieren/Abschliessen und laufend ueber extendOverruns()).
@@ -50,8 +54,9 @@ class TimeTracker
     }
 
     /**
-     * Arbeit starten bzw. fortsetzen. Die Zeit laeuft immer fuer den
-     * zustaendigen Arbeiter – Chef und Sekretaerin koennen sie fuer ihn starten.
+     * Arbeit starten bzw. fortsetzen. Die Zeit laeuft fuer den, der startet
+     * (zustaendige oder zweite Person) – Chef und Sekretaerin starten sie fuer
+     * den Zustaendigen.
      */
     public function start(User $user, Job $job): Job
     {
@@ -72,6 +77,9 @@ class TimeTracker
                 $running->stop($now); // andere Arbeit wird pausiert
             }
 
+            if (!$job->isScheduled()) {
+                $job->schedule($now->setTime((int) $now->format('H'), (int) $now->format('i')));
+            }
             $this->rememberPlannedMinutes($job);
             $this->em->persist(new TimeEntry($worker, $job, $now));
             $job->markInProgress();
@@ -92,7 +100,7 @@ class TimeTracker
 
             return $user;
         }
-        if ($job->isAssignedTo($user)) {
+        if ($job->involves($user)) {
             return $user;
         }
         if ($user->getRole()->plans()) {
@@ -102,13 +110,18 @@ class TimeTracker
         throw new WorkflowException('Nur der zugeteilte Arbeiter kann diese Arbeit starten.');
     }
 
-    /** Laufende Abschnitte dieser Arbeit beenden. Ohne laufenden Abschnitt: keine Aenderung. */
-    public function pause(Job $job): Job
+    /**
+     * Laufende Abschnitte dieser Arbeit beenden – fuer eine eingeteilte Person
+     * ($by) nur ihren eigenen, fuer die Planung alle. Ohne laufenden
+     * Abschnitt: keine Aenderung.
+     */
+    public function pause(Job $job, ?User $by = null): Job
     {
-        $this->em->wrapInTransaction(function () use ($job): void {
+        $this->em->wrapInTransaction(function () use ($job, $by): void {
             $this->em->refresh($job, LockMode::PESSIMISTIC_WRITE);
             $now = $this->now();
-            $this->stopRunningOf($job, $now);
+            $own = null !== $by && !$by->getRole()->plans() && $job->involves($by) ? $by : null;
+            $this->stopRunningOf($job, $now, $own);
             $this->extend($job, $now);
         });
 
@@ -241,10 +254,12 @@ class TimeTracker
         return $now->setTimestamp(intdiv($now->getTimestamp(), $step) * $step + $step);
     }
 
-    private function stopRunningOf(Job $job, \DateTimeImmutable $now): void
+    private function stopRunningOf(Job $job, \DateTimeImmutable $now, ?User $only = null): void
     {
         foreach ($this->entries->findRunningForJob($job) as $entry) {
-            $entry->stop($now);
+            if (null === $only || $entry->getUser() === $only) {
+                $entry->stop($now);
+            }
         }
     }
 

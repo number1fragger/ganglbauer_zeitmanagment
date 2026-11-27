@@ -54,13 +54,13 @@ final class UserController extends AbstractApiController
             return $this->rejected('Die eigene Rolle und das eigene Konto kann man nicht selbst aendern.');
         }
 
-        // Ein Lehrling, der noch offenen Auftraegen zugeordnet ist, behaelt seine Rolle,
-        // sonst stuende dort ein Nicht-Lehrling als Lehrling.
-        if (UserRole::Apprentice === $user->getRole() && UserRole::Apprentice !== $input->role) {
+        // Wer noch bei offenen Auftraegen als zweite Person eingetragen ist, bleibt in
+        // der Werkstatt (Arbeiter/Lehrling) – sonst stuende dort z. B. eine Sekretaerin.
+        if ($user->getRole()->worksInWorkshop() && !$input->role->worksInWorkshop()) {
             $open = $this->jobs->countOpenAsApprentice($user);
             if ($open > 0) {
                 return $this->rejected(sprintf(
-                    '%s ist noch bei %d offenen Auftrag/Aufträgen als Lehrling eingetragen. Bitte dort zuerst entfernen, dann die Rolle ändern.',
+                    '%s ist noch bei %d offenen Auftrag/Aufträgen als zweite Person eingetragen. Bitte dort zuerst entfernen, dann die Rolle ändern.',
                     $user->getFullName(),
                     $open,
                 ));

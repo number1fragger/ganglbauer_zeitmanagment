@@ -47,7 +47,7 @@ async function remove(): Promise<void> {
         ? `${impact.openJobs} offene(r) Auftrag/Aufträge bleiben erhalten und sind danach „Nicht zugeteilt“.`
         : null,
       impact.apprenticeJobs
-        ? `Bei ${impact.apprenticeJobs} Auftrag/Aufträgen wird die Lehrlings-Zuordnung entfernt.`
+        ? `Bei ${impact.apprenticeJobs} Auftrag/Aufträgen wird die Zuordnung als zweite Person entfernt.`
         : null,
       impact.timeEntries
         ? `${impact.timeEntries} erfasste Arbeitsabschnitte bleiben als Ist-Zeit-Nachweis mit dem Namen erhalten.`

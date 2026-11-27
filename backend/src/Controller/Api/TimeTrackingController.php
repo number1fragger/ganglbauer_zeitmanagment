@@ -38,7 +38,7 @@ final class TimeTrackingController extends AbstractApiController
     #[IsGranted(JobVoter::WORK, 'job')]
     public function pause(Job $job): JsonResponse
     {
-        return $this->serialized($this->tracker->pause($job), JobController::GROUPS);
+        return $this->serialized($this->tracker->pause($job, $this->currentUser()), JobController::GROUPS);
     }
 
     /** F4 – Arbeit abschliessen (beendet auch den laufenden Abschnitt). */

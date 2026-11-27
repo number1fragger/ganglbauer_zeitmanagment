@@ -58,8 +58,23 @@ class UserRepository extends ServiceEntityRepository implements PasswordUpgrader
             ->getQuery()
             ->getResult();
 
-        usort($workers, static fn (User $a, User $b): int => (int) $a->getRole()->canAssistOnJobs() <=> (int) $b->getRole()->canAssistOnJobs());
+        usort($workers, static fn (User $a, User $b): int => (int) (UserRole::Apprentice === $a->getRole()) <=> (int) (UserRole::Apprentice === $b->getRole()));
 
         return $workers;
+    }
+
+    /**
+     * Aktive Chefs und Sekretaerinnen – bekommen Meldungen wie Zeitueberschreitungen.
+     *
+     * @return User[]
+     */
+    public function findPlanners(): array
+    {
+        return $this->createQueryBuilder('u')
+            ->andWhere('u.active = true')
+            ->andWhere('u.role IN (:roles)')
+            ->setParameter('roles', array_filter(UserRole::cases(), static fn (UserRole $role): bool => $role->plans()))
+            ->getQuery()
+            ->getResult();
     }
 }

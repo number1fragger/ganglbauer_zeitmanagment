@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import type { Overview } from '@/api/types'
 import { DAY_MS, describeMoment, describeSlot } from '@/utils/time'
+import { describeFreeTime } from '@/composables/useWorkingHours'
 import PriorityLegend from '../PriorityLegend.vue'
 
 /** Wer innerhalb eines Tages frei wird, braucht bald neue Arbeit. */
@@ -45,6 +46,9 @@ const openText = (worker: Overview['workers'][number]) =>
           <span>
             <strong>{{ request.user.fullName }}</strong>
             <span class="request__when">braucht Arbeit: {{ describeSlot(new Date(request.neededAt)) }}</span>
+            <span v-if="request.freeUntil" class="request__when">{{
+              describeFreeTime(new Date(request.neededAt), new Date(request.freeUntil))
+            }}</span>
           </span>
           <button
             v-if="canPlan"

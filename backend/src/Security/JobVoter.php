@@ -12,9 +12,10 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 /**
  * Wer planen darf (Sekretaerin, Chef), darf alles bei allen Arbeiten; die
  * Rolle "Uebersicht" darf alle ansehen, aber nichts daran tun. Sonst gilt:
- *  - VIEW: ansehen duerfen die zustaendige Person und ein eingetragener Lehrling.
- *  - WORK: Zeit erfassen, pausieren, abschliessen nur die zustaendige Person –
- *    ein Lehrling unterstuetzt, die Verantwortung bleibt beim Zustaendigen.
+ *  - VIEW und WORK (Zeit erfassen, pausieren, abschliessen): die zustaendige
+ *    Person und die zweite Person – jede erfasst ihre eigene Zeit.
+ *  - Freie Aufgaben (niemand zustaendig) darf jeder Arbeiter und Lehrling
+ *    ansehen und starten – er wird dabei zustaendig.
  *
  * @extends Voter<string, Job>
  */
@@ -47,6 +48,7 @@ final class JobVoter extends Voter
             return true;
         }
 
-        return self::VIEW === $attribute ? $subject->involves($user) : $subject->isAssignedTo($user);
+        return $subject->involves($user)
+            || (null === $subject->getAssignee() && !$subject->isDone() && $user->getRole()->worksInWorkshop());
     }
 }

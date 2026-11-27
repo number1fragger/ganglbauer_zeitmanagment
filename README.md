@@ -37,8 +37,10 @@ Läuft im Browser auf PC, Tablet und Handy, ohne Installation auf den Geräten.
 | 🔁 | **Automatisches Nachrücken**: Dauert eine Arbeit länger, wandern die folgenden Termine im Minutentakt nach hinten | Der Plan stimmt immer mit der Wirklichkeit überein |
 | ⏳ | **Restzeit**: Eine angefangene, pausierte Arbeit wird nur noch mit der verbleibenden Zeit eingeplant | Keine doppelt verplanten Stunden |
 | 🏖️ | **Abwesenheiten** wie Urlaub, Arzttermin oder Berufsschule | Konflikte werden sofort angezeigt |
-| 🧑‍🎓 | **Lehrlinge** können einem Auftrag zusätzlich zugeteilt werden | Der Lehrling sieht, wo er mithilft |
-| 🙋 | **„Brauche Arbeit“**: Mitarbeiter melden, wann sie frei sind | Leerlauf wird früh sichtbar |
+| 👥 | **Zwei Personen pro Auftrag**: ein zweiter Arbeiter oder Lehrling arbeitet mit, jeder erfasst seine eigene Zeit | Teamarbeit wird richtig gebucht |
+| 🙋 | **„Brauche Arbeit“**: Mitarbeiter melden, ab wann und bis wann sie frei sind | Leerlauf wird früh sichtbar |
+| 🔔 | **Meldungen**: neue Arbeit für den Mechaniker, Zeitüberschreitung für Chef, Sekretärin und Mechaniker | Niemand übersieht etwas |
+| ➕ | **Eigene Aufgabe** anlegen und gleich starten, freie To-dos nebenbei übernehmen | Auch Arbeit „zwischendurch“ steht im Kalender |
 | 📊 | **Auswertung** der Ist-Zeit je Mitarbeiter, je Tag und je Auftrag | Grundlage für Abrechnung und Kalkulation |
 | 🖥️ | **Übersicht-Konto** für einen Bildschirm in der Werkstatt | Alle sehen den Plan, niemand kann ihn versehentlich ändern |
 | 🌙 | Hell- und Dunkelmodus, Handy-Ansicht | Angenehm in Büro und Halle |
@@ -62,17 +64,18 @@ Läuft im Browser auf PC, Tablet und Handy, ohne Installation auf den Geräten.
 | --- | :---: | :---: | :---: | :---: | :---: |
 | Alle Kalender und Aufgaben ansehen | ✓ | ✓ | – | – | ✓ |
 | Bekommt Arbeiten zugeteilt, erfasst eigene Zeit | – | – | ✓ | ✓ | – |
+| Eigene Aufgabe anlegen, freie To-dos starten | – | – | ✓ | ✓ | – |
 | Zeit jedes Mitarbeiters starten und stoppen | ✓ | ✓ | – | – | – |
 | Aufträge anlegen, einplanen, verschieben | ✓ | ✓ | – | – | – |
 | Abwesenheiten eintragen | ✓ | ✓ | – | – | – |
 | Auswertung | ✓ | ✓ | – | – | – |
 | Benutzer anlegen, ändern, löschen | ✓ | – | – | – | – |
 
-- **Arbeiter** und **Lehrlinge** sehen nur ihre eigenen Aufträge. Lehrlinge sehen zusätzlich die,
-  bei denen sie mithelfen.
+- **Arbeiter** und **Lehrlinge** sehen nur ihre eigenen Aufträge – auch die, bei denen sie als
+  zweite Person mitarbeiten – und dazu die freien To-dos, die noch niemandem zugeteilt sind.
 - **Chef** und **Sekretärin** planen nur und bekommen selbst keine Arbeit. Dafür starten,
   pausieren und stoppen sie die Zeit für jeden Mitarbeiter: im Auftrag, bei den Aufgaben oder im
-  Dashboard mit dem Stopp-Knopf neben der laufenden Zeit. Die Zeit wird immer auf den zuständigen
+  Dashboard mit dem Stopp-Knopf neben der laufenden Zeit. Die Zeit wird auf den zuständigen
   Mitarbeiter gebucht.
 - **Übersicht** ist ein reines Anzeige-Konto. Es braucht **keinen Namen und keine Wochenstunden**,
   sondern nur Benutzername und Passwort.
@@ -113,7 +116,8 @@ Läuft im Browser auf PC, Tablet und Handy, ohne Installation auf den Geräten.
 - Pflicht ist nur der **Titel**. **Kunde** ist das erste Feld und erscheint später als Etikett am
   Auftrag.
 - **Geplante Stunden**: wie lange die Arbeit voraussichtlich dauert.
-- **Zuständig**: ein Mitarbeiter. **Lehrling** ist optional.
+- **Zuständig**: ein Mitarbeiter. **Zweite Person** (Arbeiter oder Lehrling) ist optional: Beide
+  sehen den Auftrag in ihrem Kalender, bekommen eine Meldung und erfassen ihre eigene Zeit.
 - **Termin**: optional. Ohne Termin landet der Auftrag in der **To-do-Liste** links.
 
 ### Einplanen und verschieben
@@ -130,6 +134,8 @@ Läuft im Browser auf PC, Tablet und Handy, ohne Installation auf den Geräten.
 
 Beim Ziehen zeigt der Termin Uhrzeit und Dauer an, bei mehrtägigen auch den Wochentag. Die
 Mittagspause und der Feierabend zählen nicht zur Dauer: Mo 15:00 + 4 h endet Di 09:30.
+Wer einen Auftrag ganz oben vor Arbeitsbeginn ablegt, bekommt 07:30 als Beginn, in der Mittagspause
+13:00.
 
 **Angefangene Aufträge** (schon Zeit erfasst, aber pausiert) lassen sich ebenfalls verschieben.
 Die App fragt vorher nach und zeigt, wie viel schon gearbeitet wurde. Eingeplant wird dann nur noch
@@ -168,6 +174,20 @@ Meldet ein Mitarbeiter „Brauche Arbeit“, steht das im Dashboard und im Kalen
 Hinweisen. **Zuteilen** öffnet die To-do-Liste: Suchen, bei einem Auftrag auf **Zuteilen**
 klicken, und er wird für diesen Mitarbeiter ab dem gewünschten Zeitpunkt eingeplant. Passt nichts,
 legt **Neuen Auftrag anlegen** wie gewohnt einen neuen an. Die Anfrage gilt danach als erledigt.
+Hat der Mitarbeiter **„frei bis“** angegeben, steht dabei, bis wann und wie viele Stunden
+Arbeitszeit das sind – so lässt sich ein passend großer Auftrag wählen.
+
+### Meldungen (Glocke)
+
+Die **Glocke** unten in der Seitenleiste (am Handy oben) zeigt neue Meldungen mit einer Zahl:
+
+- **Neue Arbeit**: geht an den Mechaniker (und die zweite Person), sobald ihm ein Auftrag
+  zugeteilt wird.
+- **Zeit überschritten**: läuft eine Arbeit länger als geplant, geht einmal pro Auftrag eine
+  Meldung an Chef, Sekretärin und die eingeteilten Mechaniker.
+
+Neue Meldungen erscheinen auch kurz als Hinweis. Über „Am Gerät benachrichtigen“ kommen sie auch,
+wenn die Seite im Hintergrund offen ist.
 
 ### Tastaturkürzel im Kalender
 
@@ -197,8 +217,12 @@ Nach dem Anmelden öffnet sich **Meine Arbeiten**, die eigene Liste für heute u
 | **Pausieren** | Die Zeit stoppt, z. B. für die Mittagspause, ein Ersatzteil oder Feierabend. |
 | **Fortsetzen** | Die Zeit läuft weiter, alle Abschnitte werden zusammengezählt. |
 | **Abschließen** | Der Auftrag ist erledigt. |
-| **Brauche Arbeit** | Meldet der Planung, ab wann man frei ist: einer der nächsten Werktage oder unter „Anderer Tag“ jeder Werktag bis 12 Wochen voraus, früh oder Nachmittag. |
+| **Brauche Arbeit** | Meldet der Planung, ab wann man frei ist: einer der nächsten Werktage oder unter „Anderer Tag“ jeder Werktag bis 12 Wochen voraus, früh oder Nachmittag. Optional **„Frei bis“**, z. B. nächste Woche Mittwoch – dann weiß die Planung, wie viel Arbeit es braucht. |
+| **Eigene Aufgabe anfangen** | Titel eingeben (Stunden optional), **Jetzt starten**: die Zeit läuft und die Aufgabe steht ab jetzt im Kalender. „Nur anlegen“ legt sie ohne Termin ab. |
+| **Freie To-dos** | Aufgaben, die noch niemandem gehören. **Starten** übernimmt sie und trägt sie ab jetzt in den eigenen Kalender ein – auch nebenbei, ohne andere Termine zu verschieben. |
 
+- Ist man als **zweite Person** bei einem Auftrag eingeteilt, startet und pausiert man nur die
+  eigene Zeit; der Kollege arbeitet unabhängig davon weiter.
 - Es läuft immer nur **eine** Zeiterfassung pro Person. Wer eine andere Arbeit startet, pausiert
   die vorige automatisch.
 - **Mittagspause:** Montag bis Donnerstag stoppt die Zeit um 12:00 von selbst, nach der Pause

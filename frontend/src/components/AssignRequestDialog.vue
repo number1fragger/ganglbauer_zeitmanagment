@@ -4,6 +4,7 @@ import { jobsApi, requestsApi } from '@/api'
 import { errorMessage } from '@/api/http'
 import type { Job, Overview } from '@/api/types'
 import { toastSaved, toastShifted } from '@/composables/useToast'
+import { describeFreeTime } from '@/composables/useWorkingHours'
 import { plannedMinutesOf, priorityWeight } from '@/utils/domain'
 import { describeMoment, formatDuration } from '@/utils/time'
 import AppIcon from './AppIcon.vue'
@@ -25,6 +26,10 @@ const query = ref('')
 const busyId = ref<number | null>(null)
 
 const neededAt = computed(() => new Date(props.request.neededAt))
+const subtitle = computed(() => {
+  const free = props.request.freeUntil ? ` · ${describeFreeTime(neededAt.value, new Date(props.request.freeUntil))}` : ''
+  return `braucht Arbeit ab ${describeMoment(neededAt.value)}${free}`
+})
 
 onMounted(async () => {
   try {
@@ -80,7 +85,7 @@ async function assign(job: Job): Promise<void> {
 <template>
   <BaseModal
     :title="`Arbeit für ${request.user.fullName}`"
-    :subtitle="`braucht Arbeit ab ${describeMoment(neededAt)}`"
+    :subtitle="subtitle"
     :width="520"
     @close="emit('close')"
   >

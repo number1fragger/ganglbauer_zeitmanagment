@@ -17,7 +17,15 @@ import {
 } from '@/composables/useWorkingHours'
 import { useAuthStore } from '@/stores/auth'
 import { DEFAULT_SLOT_MINUTES } from '@/utils/calendar'
-import { canStart, canWorkOn, isApprentice, isDone, plannedMinutesOf, priorities } from '@/utils/domain'
+import {
+  canPause,
+  canStart,
+  canWorkOn,
+  isDone,
+  plannedMinutesOf,
+  priorities,
+  worksInWorkshop,
+} from '@/utils/domain'
 import {
   formatDateTimeShort,
   formatDuration,
@@ -111,10 +119,10 @@ const workerOptions = computed(() => {
     : props.workers
 })
 
-/** Lehrlings-Auswahl: ausschliesslich Benutzer mit der Rolle "Lehrling" (prueft auch das Backend). */
+/** Zweite Person: ein weiterer Arbeiter oder Lehrling (prueft auch das Backend). */
 const apprenticeOptions = computed(() => {
   const assigned = currentApprentice()
-  const options = props.workers.filter((w) => isApprentice(w) && w.id !== form.assigneeId)
+  const options = props.workers.filter((w) => worksInWorkshop(w.role) && w.id !== form.assigneeId)
   return assigned && !options.some((w) => w.id === assigned.id) ? [...options, assigned] : options
 })
 
@@ -122,7 +130,7 @@ function currentApprentice(): UserRef | null {
   return current.value?.apprentice ?? null
 }
 
-// Wird der Lehrling zum Zustaendigen, ist er nicht mehr zusaetzlich Lehrling.
+// Wird die zweite Person zum Zustaendigen, ist sie nicht mehr zusaetzlich eingetragen.
 watch(
   () => form.assigneeId,
   (id) => {
@@ -588,7 +596,7 @@ defineExpose({ canDelete: computed(() => editing.value && canEdit.value), remove
               {{ current.status === 'in_arbeit' ? 'Fortsetzen' : 'Arbeit starten' }}
             </button>
             <button
-              v-if="current.running && canWorkOn(current, auth.user)"
+              v-if="canPause(current, auth.user)"
               type="button"
               class="btn btn--warning"
               :disabled="actions.busyId.value !== null"
@@ -630,15 +638,15 @@ defineExpose({ canDelete: computed(() => editing.value && canEdit.value), remove
         </label>
 
         <label class="field">
-          <span class="field__label">Lehrling <small>(optional, zusätzlich)</small></span>
+          <span class="field__label">Zweite Person <small>(optional, arbeitet mit)</small></span>
           <select v-model="form.apprenticeId" class="input" :disabled="!canEdit">
-            <option :value="null">Kein Lehrling</option>
+            <option :value="null">Niemand</option>
             <option v-for="person in apprenticeOptions" :key="person.id" :value="person.id">
-              {{ person.fullName }}
+              {{ person.fullName }}{{ person.role === 'lehrling' ? ' (Lehrling)' : '' }}
             </option>
           </select>
-          <span v-if="canEdit && !apprenticeOptions.length" class="field__hint"
-            >Es gibt noch keine Benutzer mit der Rolle „Lehrling“.</span
+          <span v-if="canEdit && form.apprenticeId" class="field__hint"
+            >Beide sehen den Auftrag im Kalender und erfassen ihre eigene Zeit.</span
           >
         </label>
 
@@ -740,7 +748,16 @@ defineExpose({ canDelete: computed(() => editing.value && canEdit.value), remove
             </div>
             <ul v-if="shownWarnings.length" class="schedule__warnings" role="status">
               <li v-for="(w, i) in shownWarnings" :key="i" :class="`schedule__warning--${w.type}`">
-                <AppIcon :name="w.type === 'arbeitszeit' ? 'clock' : w.type === 'abwesenheit' ? 'calendar-off' : 'layers'" :size="13" />
+                <AppIcon
+                  :name="
+                    w.type === 'arbeitszeit'
+                      ? 'clock'
+                      : w.type === 'abwesenheit'
+                        ? 'calendar-off'
+                        : 'layers'
+                  "
+                  :size="13"
+                />
                 <span>{{ w.message }}</span>
               </li>
             </ul>

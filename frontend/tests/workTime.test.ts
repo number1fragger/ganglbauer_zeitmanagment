@@ -12,6 +12,7 @@ import {
   fitAroundBreaks,
   nextWorkingStart,
   skipBreak,
+  startOnWorkday,
   timeWarnings,
   windowsOn,
   type WorkingHoursConfig,
@@ -121,4 +122,14 @@ test('Naechster Arbeitsbeginn: nach Feierabend, in der Pause und am Wochenende',
   assert.equal(next('2026-09-28 17:30'), '2026-09-29 07:30', 'nach Feierabend')
   assert.equal(next('2026-10-02 13:30'), '2026-10-05 07:30', 'Freitag ab 13:15 -> Montag')
   assert.equal(next('2026-10-03 10:00'), '2026-10-05 07:30', 'Samstag -> Montag')
+})
+
+test('In den Kalender gezogen: Beginn vor 07:30 wird 07:30, in der Pause nach der Pause', () => {
+  const start = (value: string) => fmt(startOnWorkday(config, d(value)))
+  assert.equal(start('2026-09-28 07:00'), '2026-09-28 07:30', 'oberste Zeile im Kalender')
+  assert.equal(start('2026-09-28 07:15'), '2026-09-28 07:30')
+  assert.equal(start('2026-09-28 09:00'), '2026-09-28 09:00')
+  assert.equal(start('2026-09-28 12:15'), '2026-09-28 13:00', 'Mittagspause')
+  assert.equal(start('2026-10-02 07:00'), '2026-10-02 07:30', 'Freitag')
+  assert.equal(start('2026-10-03 07:00'), '2026-10-03 07:00', 'Samstag bleibt')
 })

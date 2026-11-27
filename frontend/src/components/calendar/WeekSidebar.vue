@@ -16,7 +16,7 @@ function toggle(id: number): void {
 
 /**
  * Im Kalender belegte Arbeitszeit (Mo–Fr, ohne Mittagspause) gegenueber der
- * Wochenarbeitszeit – auch Auftraege, bei denen die Person als Lehrling dabei ist.
+ * Wochenarbeitszeit – auch Auftraege, bei denen die Person als zweite Person dabei ist.
  */
 const load = computed(() =>
   props.workers.map((worker, index) => {

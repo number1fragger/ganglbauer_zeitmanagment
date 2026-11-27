@@ -315,6 +315,7 @@ final class ExtensionsApiTest extends ApiTestCase
 
     public function testApprenticeRights(): void
     {
+        $this->at('2026-09-28 08:00');
         $this->api('POST', '/api/jobs', $this->apprentice, ['title' => 'Nicht erlaubt'], 403);
         $this->api('GET', '/api/overview', $this->apprentice, expected: 403);
         $this->api('GET', '/api/reports/ist-zeit', $this->apprentice, expected: 403);
@@ -329,22 +330,30 @@ final class ExtensionsApiTest extends ApiTestCase
         self::assertSame('Lukas Wimmer', $this->api('GET', "/api/jobs/$helping", $this->apprentice)['apprentice']['fullName']);
         $this->api('GET', "/api/jobs/$foreign", $this->apprentice, expected: 403);
 
-        // ... aber die Zeiterfassung bleibt beim Zustaendigen.
-        $this->api('POST', "/api/jobs/$helping/start", $this->apprentice, expected: 403);
-        $this->api('POST', "/api/jobs/$helping/complete", $this->apprentice, expected: 403);
-        $this->api('POST', "/api/jobs/$helping/start", $this->worker);
+        // ... erfasst als zweite Person seine eigene Zeit, neben dem Zustaendigen.
+        $this->api('POST', "/api/jobs/$foreign/start", $this->apprentice, expected: 403);
+        $this->api('POST', "/api/jobs/$helping/start", $this->apprentice);
+        $both = $this->api('POST', "/api/jobs/$helping/start", $this->worker);
+        self::assertEqualsCanonicalizing([$this->apprentice->getId(), $this->worker->getId()], $both['runningUserIds']);
+
+        // Pausieren beendet nur den eigenen Abschnitt.
+        $paused = $this->api('POST', "/api/jobs/$helping/pause", $this->apprentice);
+        self::assertSame([$this->worker->getId()], $paused['runningUserIds']);
+        self::assertSame($this->worker->getId(), $this->reload($helping)->getAssignee()?->getId());
     }
 
     // ---- Lehrling am Auftrag -----------------------------------------------------
 
-    public function testOnlyApprenticesCanBeAddedToAJob(): void
+    public function testSecondPersonOnAJob(): void
     {
         $job = $this->createJob(['title' => 'Service']);
         self::assertNull($job['apprentice']);
 
-        // Ein Arbeiter ist kein Lehrling.
-        $error = $this->api('PUT', "/api/jobs/{$job['id']}", $this->chef, ['title' => 'Service', 'assigneeId' => $this->worker->getId(), 'apprenticeId' => $this->otherWorker->getId()], 422);
-        self::assertStringContainsString('nicht die Rolle „Lehrling“', $error['title']);
+        // Zwei Arbeiter an einem Auftrag – die Sekretaerin aber nicht.
+        $two = $this->api('PUT', "/api/jobs/{$job['id']}", $this->chef, ['title' => 'Service', 'assigneeId' => $this->worker->getId(), 'apprenticeId' => $this->otherWorker->getId()]);
+        self::assertSame($this->otherWorker->getId(), $two['apprentice']['id']);
+        $error = $this->api('PUT', "/api/jobs/{$job['id']}", $this->chef, ['title' => 'Service', 'assigneeId' => $this->worker->getId(), 'apprenticeId' => $this->secretary->getId()], 422);
+        self::assertStringContainsString('nicht als zweite Person', $error['title']);
 
         // Lehrling zuordnen – die Zustaendigkeit bleibt.
         $updated = $this->api('PUT', "/api/jobs/{$job['id']}", $this->chef, ['title' => 'Service', 'assigneeId' => $this->worker->getId(), 'apprenticeId' => $this->apprentice->getId()]);
@@ -360,8 +369,8 @@ final class ExtensionsApiTest extends ApiTestCase
         // Lehrling als Zustaendiger und zugleich als Lehrling geht nicht.
         $this->api('PUT', "/api/jobs/{$job['id']}", $this->chef, ['title' => 'Service', 'assigneeId' => $this->apprentice->getId(), 'apprenticeId' => $this->apprentice->getId()], 422);
 
-        // Rolle eines eingeteilten Lehrlings kann nicht einfach geaendert werden.
-        $this->api('PUT', "/api/users/{$this->apprentice->getId()}", $this->chef, ['firstName' => 'Lukas', 'lastName' => 'Wimmer', 'role' => 'arbeiter'], 422);
+        // Eine eingeteilte zweite Person kann nicht einfach aus der Werkstatt genommen werden.
+        $this->api('PUT', "/api/users/{$this->apprentice->getId()}", $this->chef, ['firstName' => 'Lukas', 'lastName' => 'Wimmer', 'role' => 'sekretaerin'], 422);
 
         // Entfernen.
         $removed = $this->api('PUT', "/api/jobs/{$job['id']}", $this->chef, ['title' => 'Service', 'assigneeId' => $this->worker->getId(), 'apprenticeId' => null]);
@@ -480,5 +489,93 @@ final class ExtensionsApiTest extends ApiTestCase
         $other = $this->createJob(['title' => 'Service', 'assigneeId' => $this->otherWorker->getId(), 'apprenticeId' => $this->apprentice->getId(), 'startsAt' => '2026-10-05T08:00:00+02:00', 'minutes' => 120]);
         self::assertSame(['abwesenheit'], array_column($other['warnings'], 'type'));
         self::assertStringContainsString('Lukas Wimmer ist abwesend: Arzttermin', $other['warnings'][0]['message']);
+    }
+
+    // ---- Meldungen, eigene Aufgaben, freie To-dos ---------------------------------
+
+    public function testNewWorkIsReportedToTheMechanic(): void
+    {
+        $job = $this->createJob(['title' => 'Reifen wechseln', 'startsAt' => '2026-09-29T07:30:00+02:00', 'minutes' => 60]);
+        $mine = $this->api('GET', '/api/notifications', $this->worker);
+        self::assertSame(['neue_arbeit'], array_column($mine, 'type'));
+        self::assertSame('Neue Arbeit: Reifen wechseln · Di 29.09. 07:30', $mine[0]['message']);
+        self::assertSame($job['id'], $mine[0]['jobId']);
+        self::assertNull($mine[0]['readAt']);
+        self::assertSame([], $this->api('GET', '/api/notifications', $this->chef), 'wer zuteilt, bekommt keine Meldung');
+
+        // Gelesen markieren.
+        $this->api('POST', '/api/notifications/read', $this->worker, expected: 204);
+        self::assertNotNull($this->api('GET', '/api/notifications', $this->worker)[0]['readAt']);
+
+        // Umplanen auf einen anderen Arbeiter und zweite Person meldet nur den Neuen.
+        $this->api('PUT', "/api/jobs/{$job['id']}/schedule", $this->chef, ['startsAt' => '2026-09-29T09:00:00+02:00', 'assigneeId' => $this->otherWorker->getId(), 'changeAssignee' => true]);
+        self::assertCount(1, $this->api('GET', '/api/notifications', $this->otherWorker));
+        self::assertCount(1, $this->api('GET', '/api/notifications', $this->worker));
+        $this->api('PUT', "/api/jobs/{$job['id']}", $this->chef, ['title' => 'Reifen wechseln', 'assigneeId' => $this->otherWorker->getId(), 'apprenticeId' => $this->apprentice->getId()]);
+        self::assertStringStartsWith('Neue Arbeit (als zweite Person)', $this->api('GET', '/api/notifications', $this->apprentice)[0]['message']);
+        self::assertCount(1, $this->api('GET', '/api/notifications', $this->otherWorker));
+    }
+
+    public function testOverrunIsReportedOnce(): void
+    {
+        $job = $this->createJob(['title' => 'Motor', 'startsAt' => '2026-09-28T08:00:00+02:00', 'minutes' => 60]);
+        $this->at('2026-09-28 08:00');
+        $this->api('POST', "/api/jobs/{$job['id']}/start", $this->worker);
+
+        $this->at('2026-09-28 09:00');
+        self::assertSame([], $this->api('GET', '/api/notifications', $this->chef), 'genau geplant ist noch keine Ueberschreitung');
+
+        $this->at('2026-09-28 09:01');
+        $chef = $this->api('GET', '/api/notifications', $this->chef);
+        self::assertSame('Zeit überschritten: Motor (Anton Huber) – geplant 1 h', $chef[0]['message']);
+        self::assertSame('zeitueberschreitung', $this->api('GET', '/api/notifications', $this->secretary)[0]['type']);
+        self::assertContains('zeitueberschreitung', array_column($this->api('GET', '/api/notifications', $this->worker), 'type'));
+
+        $this->at('2026-09-28 09:30');
+        self::assertCount(1, $this->api('GET', '/api/notifications', $this->chef), 'nur einmal pro Arbeit');
+    }
+
+    public function testWorkshopPeopleStartTheirOwnTask(): void
+    {
+        $this->at('2026-09-28 10:00');
+        $this->api('POST', '/api/jobs/own', $this->secretary, ['title' => 'Nein'], 403);
+
+        $own = $this->api('POST', '/api/jobs/own', $this->apprentice, ['title' => 'Werkstatt aufräumen', 'plannedMinutes' => 30], 201);
+        self::assertSame($this->apprentice->getId(), $own['assignee']['id']);
+        self::assertTrue($own['running']);
+        self::assertSame('2026-09-28T10:00:00+02:00', $own['startsAt'], 'steht ab jetzt im Kalender');
+        self::assertSame('2026-09-28T10:30:00+02:00', $own['endsAt']);
+        self::assertSame([], $this->api('GET', '/api/notifications', $this->apprentice), 'keine Meldung an sich selbst');
+
+        $later = $this->api('POST', '/api/jobs/own', $this->worker, ['title' => 'Später', 'start' => false], 201);
+        self::assertFalse($later['scheduled']);
+        self::assertFalse($later['running']);
+    }
+
+    public function testWorkerStartsAFreeTodoOnTheSide(): void
+    {
+        $todo = $this->createJob(['title' => 'Öl nachfüllen', 'assigneeId' => null, 'plannedMinutes' => 45]);
+        $this->api('GET', '/api/jobs/free', $this->chef, expected: 403);
+        self::assertSame([$todo['id']], array_column($this->api('GET', '/api/jobs/free', $this->worker), 'id'));
+
+        $this->at('2026-09-28 13:17:30');
+        $started = $this->api('POST', "/api/jobs/{$todo['id']}/start", $this->worker);
+        self::assertSame($this->worker->getId(), $started['assignee']['id']);
+        self::assertSame('2026-09-28T13:17:00+02:00', $started['startsAt']);
+        self::assertSame('2026-09-28T14:02:00+02:00', $started['endsAt']);
+        self::assertSame([], $this->api('GET', '/api/jobs/free', $this->worker));
+    }
+
+    public function testWorkRequestWithFreeTime(): void
+    {
+        $this->at('2026-09-28 10:00');
+        $request = $this->api('POST', '/api/work-requests', $this->worker, ['neededAt' => '2026-09-29T07:30:00+02:00', 'freeUntil' => '2026-10-07T17:00:00+02:00'], 201);
+        self::assertSame('2026-10-07T17:00:00+02:00', $request['freeUntil']);
+
+        $changed = $this->api('POST', '/api/work-requests', $this->worker, ['neededAt' => '2026-09-30T07:30:00+02:00']);
+        self::assertSame($request['id'], $changed['id']);
+        self::assertNull($changed['freeUntil']);
+
+        $this->api('POST', '/api/work-requests', $this->worker, ['neededAt' => '2026-09-30T07:30:00+02:00', 'freeUntil' => '2026-09-29T17:00:00+02:00'], 422);
     }
 }

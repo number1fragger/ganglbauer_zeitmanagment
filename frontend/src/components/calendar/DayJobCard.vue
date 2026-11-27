@@ -48,7 +48,7 @@ const effort = computed(() => {
     ]"
     :style="{ '--accent': done ? DONE_COLOR : priorityColor(job.priority) }"
     :title="
-      (asApprentice ? `Als Lehrling eingeteilt – ${job.title}` : job.title) +
+      (asApprentice ? `Als zweite Person eingeteilt – ${job.title}` : job.title) +
       (conflict?.length ? `\n${conflict.join('\n')}` : '') +
       (outside.length ? `\n${outside.join('\n')}` : '')
     "
@@ -59,7 +59,7 @@ const effort = computed(() => {
         <CustomerTag v-if="job.customer" :customer="job.customer" />
         <strong class="day-job__title">{{ job.title }}</strong>
       </span>
-      <span v-if="asApprentice" class="badge day-job__badge" style="--b: var(--worker-3)">Lehrling</span>
+      <span v-if="asApprentice" class="badge day-job__badge" style="--b: var(--worker-3)">2. Person</span>
       <AppIcon v-if="!isMovable(job) && !done" class="day-job__lock" name="timer" :size="12" />
       <AppIcon
         v-if="outside.length"

@@ -28,9 +28,9 @@ use Symfony\Component\Serializer\Attribute\Groups;
  * Ohne Termin ist die Arbeit eine reine Aufgabe (To-do) in der Seitenleiste
  * neben dem Kalender.
  *
- * Neben dem zustaendigen Mitarbeiter (assignee) kann ein Lehrling als
- * Unterstuetzung eingetragen sein (apprentice) – er ueberschreibt die
- * Zustaendigkeit nicht.
+ * Neben dem zustaendigen Mitarbeiter (assignee) kann eine zweite Person
+ * (Arbeiter oder Lehrling) mitarbeiten (Feld apprentice, historisch so
+ * benannt) – sie erfasst ihre eigene Zeit, die Zustaendigkeit bleibt.
  * Das Einplanen startet keine Zeiterfassung, das Ausplanen loescht keine.
  */
 #[ORM\Entity(repositoryClass: JobRepository::class)]
@@ -97,7 +97,7 @@ class Job
     #[Groups(['job:read'])]
     private ?User $assignee = null;
 
-    /** Optional: Lehrling als zusaetzliche Unterstuetzung (nur Rolle "Lehrling"). */
+    /** Optional: zweite Person (Arbeiter oder Lehrling), die mitarbeitet. */
     #[ORM\ManyToOne]
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     #[Groups(['job:read'])]
@@ -396,13 +396,14 @@ class Job
     }
 
     /**
-     * Lehrling zuordnen bzw. entfernen (null). Nur Benutzer mit der Rolle
-     * "Lehrling" – geprueft hier, damit es keinen Weg daran vorbei gibt.
+     * Zweite Person zuordnen bzw. entfernen (null). Nur Arbeiter und Lehrlinge –
+     * geprueft hier, damit es keinen Weg daran vorbei gibt. Eine bestehende
+     * Zuordnung bleibt beim Bearbeiten erhalten.
      */
     public function setApprentice(?User $apprentice): static
     {
-        if (null !== $apprentice && !$apprentice->getRole()->canAssistOnJobs()) {
-            throw new InvalidInputException(sprintf('%s hat nicht die Rolle „Lehrling“ und kann nicht als Lehrling eingetragen werden.', $apprentice->getFullName()));
+        if (null !== $apprentice && $apprentice !== $this->apprentice && !$apprentice->getRole()->worksInWorkshop()) {
+            throw new InvalidInputException(sprintf('%s (%s) kann nicht als zweite Person eingetragen werden. Bitte einen Arbeiter oder Lehrling wählen.', $apprentice->getFullName(), $apprentice->getRole()->label()));
         }
 
         $this->apprentice = $apprentice;
@@ -415,14 +416,14 @@ class Job
         return null !== $this->apprentice && $this->apprentice->getId() === $user->getId();
     }
 
-    /** Zustaendig oder als Lehrling dabei. */
+    /** Zustaendig oder als zweite Person dabei. */
     public function involves(User $user): bool
     {
         return $this->isAssignedTo($user) || $this->hasApprentice($user);
     }
 
     /**
-     * Alle eingeteilten Personen (zustaendig + Lehrling).
+     * Alle eingeteilten Personen (zustaendig + zweite Person).
      *
      * @return list<User>
      */
@@ -542,6 +543,25 @@ class Job
     public function isRunning(): bool
     {
         return null !== $this->getRunningEntry();
+    }
+
+    /**
+     * Fuer wen laeuft gerade Zeit? Mit zweiter Person koennen zwei Abschnitte
+     * gleichzeitig laufen – das Frontend zeigt Starten/Pausieren je Person.
+     *
+     * @return list<int>
+     */
+    #[Groups(['job:read'])]
+    public function getRunningUserIds(): array
+    {
+        $ids = [];
+        foreach ($this->timeEntries as $entry) {
+            if ($entry->isRunning() && null !== $id = $entry->getUser()?->getId()) {
+                $ids[$id] = $id;
+            }
+        }
+
+        return array_values($ids);
     }
 
     /** Begonnen, aber gerade wird nicht daran gearbeitet. */

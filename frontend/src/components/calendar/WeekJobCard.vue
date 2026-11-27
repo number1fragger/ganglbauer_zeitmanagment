@@ -27,7 +27,7 @@ defineEmits<{ open: [job: Job] }>()
       'week-job--apprentice': asApprentice,
     }"
     :style="{ '--accent': color }"
-    :title="`${job.title}${job.customer ? ' – ' + job.customer : ''}${job.assignee ? ' · ' + job.assignee.fullName : ''}${job.apprentice ? ' + Lehrling ' + job.apprentice.fullName : ''}${conflict?.length ? '\n' + conflict.join('\n') : ''}${outside.length ? '\n' + outside.join('\n') : ''}`"
+    :title="`${job.title}${job.customer ? ' – ' + job.customer : ''}${job.assignee ? ' · ' + job.assignee.fullName : ''}${job.apprentice ? ' + ' + job.apprentice.fullName : ''}${conflict?.length ? '\n' + conflict.join('\n') : ''}${outside.length ? '\n' + outside.join('\n') : ''}`"
     @click="$emit('open', job)"
   >
     <span class="week-job__top">
@@ -39,8 +39,8 @@ defineEmits<{ open: [job: Job] }>()
       <AppIcon v-else-if="outside.length" class="week-job__outside" name="clock" :size="11" />
       <span v-else class="dot" :style="{ '--dot': priorityColor(job.priority) }" />
     </span>
-    <span v-if="asApprentice && job.apprentice" class="week-job__who" title="Als Lehrling eingeteilt">
-      {{ job.apprentice.initials }} · Lehrling
+    <span v-if="asApprentice && job.apprentice" class="week-job__who" title="Als zweite Person eingeteilt">
+      {{ job.apprentice.initials }} · 2. Person
     </span>
     <span v-else-if="job.assignee" class="week-job__who">
       {{ job.assignee.initials }}<template v-if="job.apprentice"> + {{ job.apprentice.initials }}</template>

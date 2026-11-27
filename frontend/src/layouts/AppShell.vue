@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import type { IconName } from '@/components/icons'
+import NotificationBell from '@/components/NotificationBell.vue'
 import PasswordDialog from '@/components/PasswordDialog.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -74,6 +75,9 @@ function openPasswordDialog(): void {
 }
 
 const isActive = (name: string) => route.name === name
+
+/** Meldungen bekommen Planung und Werkstatt – das Anzeige-Konto nicht. */
+const hasNotifications = computed(() => auth.isPlanner || worksInWorkshop(auth.user?.role))
 </script>
 
 <template>
@@ -106,6 +110,7 @@ const isActive = (name: string) => route.name === name
       </nav>
 
       <div class="sidebar__footer">
+        <NotificationBell v-if="hasNotifications" label />
         <div class="sidebar__theme sidebar__theme--full"><ThemeToggle /></div>
         <div class="sidebar__theme sidebar__theme--compact"><ThemeToggle compact /></div>
 
@@ -145,6 +150,7 @@ const isActive = (name: string) => route.name === name
           alt="Ganglbauer Landtechnik"
         />
       </RouterLink>
+      <NotificationBell v-if="hasNotifications" placement="down" />
       <ThemeToggle compact />
       <div v-if="auth.user" class="account account--top">
         <button

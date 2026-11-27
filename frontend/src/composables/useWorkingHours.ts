@@ -5,10 +5,11 @@ import {
   endFor,
   fitAroundBreaks,
   nextWorkingStart,
-  skipBreak,
+  startOnWorkday,
   timeWarnings,
   type WorkingHoursConfig,
 } from '@/utils/workTime'
+import { formatDayMonth, formatHours } from '@/utils/time'
 
 /**
  * Regulaere Arbeitszeiten vom Server (GET /api/working-hours) – im Frontend
@@ -36,9 +37,9 @@ export function workEnd(startsAt: Date, minutes: number): Date {
   return endFor(config(), startsAt, minutes)
 }
 
-/** Beginn in der Mittagspause -> Pausenende (vor dem Laden: unveraendert). */
+/** Vor Arbeitsbeginn -> Arbeitsbeginn, in der Mittagspause -> Pausenende (vor dem Laden: unveraendert). */
 export function workStart(moment: Date): Date {
-  return workingHours.value ? skipBreak(workingHours.value, moment) : moment
+  return workingHours.value ? startOnWorkday(workingHours.value, moment) : moment
 }
 
 /** Naechster Arbeitsbeginn ab moment (nach Feierabend: naechster Morgen). */
@@ -54,4 +55,10 @@ export function fitToWork(startsAt: Date, endsAt: Date): [Date, Date] {
 /** Hinweise zu Beginn/Ende ausserhalb der Arbeitszeit. */
 export function workTimeWarnings(startsAt: Date, endsAt: Date): string[] {
   return workingHours.value ? timeWarnings(workingHours.value, startsAt, endsAt) : []
+}
+
+/** "frei bis Mi 03.12. · 21,0 h Arbeitszeit" – fuer "Brauche Arbeit" mit Zeitraum. */
+export function describeFreeTime(from: Date, until: Date): string {
+  const minutes = workingHours.value ? durationMinutes(workingHours.value, from, until) : 0
+  return `frei bis ${formatDayMonth(until)}${minutes > 0 ? ` · ${formatHours(minutes)} Arbeitszeit` : ''}`
 }

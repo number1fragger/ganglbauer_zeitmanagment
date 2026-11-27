@@ -64,14 +64,15 @@ export const roles: { value: Role; label: string; color: string; description: st
     value: 'arbeiter',
     label: 'Arbeiter',
     color: 'var(--success)',
-    description: 'Eigene Arbeiten sehen, starten, pausieren, abschließen und Arbeit anfordern.',
+    description:
+      'Eigene Arbeiten sehen, starten, pausieren, abschließen, eigene Aufgaben anlegen und Arbeit anfordern. Kann als zweite Person bei einem Auftrag mitarbeiten (eigene Zeiterfassung).',
   },
   {
     value: 'lehrling',
     label: 'Lehrling',
     color: 'var(--worker-3)',
     description:
-      'Wie ein Arbeiter für eigene Aufträge. Kann Aufträgen zusätzlich als Lehrling zugeordnet werden – sieht diese im Kalender, die Zeiterfassung bleibt beim Zuständigen.',
+      'Wie ein Arbeiter: eigene Arbeiten, eigene Aufgaben anlegen und starten, Arbeit anfordern. Kann wie jeder Arbeiter als zweite Person bei einem Auftrag mitarbeiten.',
   },
   {
     value: 'uebersicht',
@@ -93,7 +94,8 @@ export const permissions: { key: string; label: string; roles: Role[] }[] = [
   { key: 'own', label: 'Bekommt Arbeiten', roles: ['arbeiter', 'lehrling'] },
   { key: 'time', label: 'Zeit ändern', roles: ['chef', 'sekretaerin', 'arbeiter', 'lehrling'] },
   { key: 'timeAll', label: 'Zeit für alle starten/stoppen', roles: ['chef', 'sekretaerin'] },
-  { key: 'assist', label: 'Als Lehrling einteilbar', roles: ['lehrling'] },
+  { key: 'assist', label: 'Als zweite Person einteilbar', roles: ['arbeiter', 'lehrling'] },
+  { key: 'ownTask', label: 'Eigene Aufgabe anlegen', roles: ['arbeiter', 'lehrling'] },
   { key: 'absence', label: 'Abwesenheiten', roles: ['chef', 'sekretaerin'] },
   { key: 'report', label: 'Auswertung', roles: ['chef', 'sekretaerin'] },
   { key: 'users', label: 'Benutzer', roles: ['chef'] },
@@ -113,10 +115,6 @@ export function worksInWorkshop(role: Role | undefined): boolean {
   return role === 'arbeiter' || role === 'lehrling'
 }
 
-/** Nur Lehrlinge koennen einem Auftrag zusaetzlich zugeordnet werden (geprueft auch im Backend). */
-export function isApprentice(user: Pick<UserRef, 'role'> | null | undefined): boolean {
-  return user?.role === 'lehrling'
-}
 
 /** Farbe je Arbeiter in Wochen- und Monatsansicht. */
 const WORKER_COLORS = 6
@@ -158,20 +156,39 @@ export function isMovable(job: Job): boolean {
   return !isDone(job) && !job.running
 }
 
+/** Zuständig oder als zweite Person dabei. */
+export function involves(job: Job, user: Pick<UserRef, 'id'> | null): boolean {
+  return !!user && peopleOf(job).some((person) => person.id === user.id)
+}
+
+/** Läuft gerade Zeit für diese Person? (Zuständige und zweite Person getrennt.) */
+export function isRunningFor(job: Job, user: Pick<UserRef, 'id'> | null): boolean {
+  return !!user && (job.runningUserIds ?? []).includes(user.id)
+}
+
 /**
- * Darf der Benutzer die Arbeit starten bzw. fortsetzen? Der Zuständige –
- * oder Chef/Sekretärin für ihn (die Zeit läuft dann für den Zuständigen).
+ * Darf der Benutzer die Arbeit starten bzw. fortsetzen? Zuständige und zweite
+ * Person für sich selbst, Chef/Sekretärin für den Zuständigen; eine freie
+ * Aufgabe (niemand zuständig) jeder Arbeiter und Lehrling.
  */
 export function canStart(job: Job, user: User | null): boolean {
-  if (!user || isDone(job) || job.running) return false
-  if (job.assignee) return job.assignee.id === user.id || canPlan(user.role)
+  if (!user || isDone(job)) return false
+  if (involves(job, user)) return !isRunningFor(job, user)
+  if (job.running) return false
+  if (job.assignee) return canPlan(user.role)
   return worksInWorkshop(user.role)
 }
 
-/** Pausieren/Abschließen: der Zuständige oder die Planung. */
+/** Pausieren: die eigene laufende Zeit – die Planung pausiert alle. */
+export function canPause(job: Job, user: User | null): boolean {
+  if (!user || isDone(job)) return false
+  return involves(job, user) ? isRunningFor(job, user) : canPlan(user.role) && job.running
+}
+
+/** Starten/Pausieren/Abschließen anbieten: eingeteilte Personen, Planung, freie Aufgaben. */
 export function canWorkOn(job: Job, user: User | null): boolean {
   if (!user) return false
-  return canPlan(user.role) || job.assignee?.id === user.id
+  return canPlan(user.role) || involves(job, user) || (!job.assignee && worksInWorkshop(user.role))
 }
 
 /** Überfällig: Termin-Ende vorbei und nicht abgeschlossen. */
@@ -179,7 +196,7 @@ export function isOverdue(job: Job, now = new Date()): boolean {
   return !isDone(job) && job.endsAt !== null && new Date(job.endsAt) < now
 }
 
-/** Zustaendige Person und Lehrling eines Auftrags. */
+/** Zustaendige und zweite Person eines Auftrags. */
 export function peopleOf(job: Job): UserRef[] {
   return [job.assignee, job.apprentice].filter((p): p is UserRef => p !== null)
 }

@@ -143,7 +143,7 @@ function createAt(day: Date): Date {
               <small>
                 {{ item.job.assignee?.fullName ?? 'Nicht zugeteilt'
                 }}<template v-if="item.job.apprentice">
-                  + Lehrling {{ item.job.apprentice.fullName }}</template
+                  + {{ item.job.apprentice.fullName }}</template
                 >
                 <template v-if="item.part"> · {{ item.part }}</template>
                 <template v-if="item.job.started && remainingMinutesOf(item.job) !== null">

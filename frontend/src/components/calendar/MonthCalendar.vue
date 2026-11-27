@@ -88,7 +88,7 @@ const cells = computed(() => {
           class="month__chip accent tinted"
           :class="{ 'month__chip--done': job.status === 'erledigt', 'month__chip--conflict': conflicts?.has(job.id) }"
           :style="{ '--accent': colorOf(job) }"
-          :title="`${job.title}${job.assignee ? ' · ' + job.assignee.fullName : ''}${job.apprentice ? ' + Lehrling ' + job.apprentice.fullName : ''}${conflicts?.has(job.id) ? '\n' + conflicts.get(job.id)!.join('\n') : ''}`"
+          :title="`${job.title}${job.assignee ? ' · ' + job.assignee.fullName : ''}${job.apprentice ? ' + ' + job.apprentice.fullName : ''}${conflicts?.has(job.id) ? '\n' + conflicts.get(job.id)!.join('\n') : ''}`"
           @click="$emit('open', job)"
         >
           <CustomerTag v-if="job.customer" compact class="month__chip-tag" :customer="job.customer" />

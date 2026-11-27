@@ -56,10 +56,10 @@ final class WorkRequestController extends AbstractApiController
                 $this->em->refresh($user, LockMode::PESSIMISTIC_WRITE);
                 $open = $this->requests->findOpenFor($user);
                 if (null !== $open) {
-                    return [$open->reschedule($input->neededAt, $now), false];
+                    return [$open->reschedule($input->neededAt, $now)->setFreeUntil($input->freeUntil), false];
                 }
 
-                $request = new WorkRequest($user, $input->neededAt, $now);
+                $request = (new WorkRequest($user, $input->neededAt, $now))->setFreeUntil($input->freeUntil);
                 $this->em->persist($request);
 
                 return [$request, true];

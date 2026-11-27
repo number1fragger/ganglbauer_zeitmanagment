@@ -131,6 +131,15 @@ export function skipBreak(config: WorkingHoursConfig, moment: Date): Date {
 }
 
 /**
+ * Beginn eines Termins an einem Arbeitstag: vor Arbeitsbeginn -> Arbeitsbeginn
+ * (z. B. 07:00 -> 07:30), in einer Pause -> Pausenende, sonst unveraendert.
+ */
+export function startOnWorkday(config: WorkingHoursConfig, moment: Date): Date {
+  const first = windowsOn(config, moment)[0]
+  return first && moment < first[0] ? first[0] : skipBreak(config, moment)
+}
+
+/**
  * Termin aus der Pause heraushalten (wie WorkingHours::fitAroundBreaks im
  * Backend): Beginn in der Pause -> Pausenende, Ende in der Pause ->
  * Pausenbeginn. Liegt der ganze Termin in der Pause, rutscht er mit seiner

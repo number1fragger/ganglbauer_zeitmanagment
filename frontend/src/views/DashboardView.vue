@@ -12,6 +12,7 @@ import PriorityChip from '@/components/PriorityChip.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import { useNow } from '@/composables/useNow'
 import { toast } from '@/composables/useToast'
+import { describeFreeTime } from '@/composables/useWorkingHours'
 import { useAuthStore } from '@/stores/auth'
 import { isDone, priorityWeight } from '@/utils/domain'
 import {
@@ -339,7 +340,10 @@ async function onSaved(): Promise<void> {
               <AppIcon name="hand" :size="16" />
               <span>
                 <strong>{{ r.user.fullName }} braucht Arbeit</strong>
-                <small>ab {{ describeMoment(new Date(r.neededAt)) }}</small>
+                <small
+                  >ab {{ describeMoment(new Date(r.neededAt))
+                  }}<template v-if="r.freeUntil"> · {{ describeFreeTime(new Date(r.neededAt), new Date(r.freeUntil)) }}</template></small
+                >
               </span>
               <button class="btn btn--small btn--primary" @click="assign(r)">Zuteilen</button>
             </li>

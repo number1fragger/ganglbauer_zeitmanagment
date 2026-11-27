@@ -1,5 +1,6 @@
 import { http } from './http'
 import type {
+  AppNotification,
   Absence,
   AbsenceInput,
   AbsenceTypeOption,
@@ -54,6 +55,11 @@ export const jobsApi = {
     return http.get<Job[]>(`/api/jobs/board?${query(params)}`)
   },
   mine: () => http.get<Job[]>('/api/jobs/mine'),
+  /** Freie To-dos (ohne Termin, ohne Zustaendigen) – Arbeiter starten sie nebenbei. */
+  free: () => http.get<Job[]>('/api/jobs/free'),
+  /** Eigene Aufgabe anlegen und auf Wunsch gleich starten (Arbeiter, Lehrling). */
+  createOwn: (input: { title: string; plannedMinutes?: number | null; start: boolean }) =>
+    http.post<Job>('/api/jobs/own', input),
   get: (id: number) => http.get<Job>(`/api/jobs/${id}`),
   create: (input: JobInput) => http.post<Job>('/api/jobs', input),
   update: (id: number, input: JobInput) => http.put<Job>(`/api/jobs/${id}`, input),
@@ -91,10 +97,18 @@ export const jobsApi = {
 
 export const requestsApi = {
   mine: () => http.get<WorkRequest | null>('/api/work-requests/mine'),
-  create: (neededAt: Date) =>
-    http.post<WorkRequest>('/api/work-requests', { neededAt: neededAt.toISOString() }),
+  create: (neededAt: Date, freeUntil: Date | null = null) =>
+    http.post<WorkRequest>('/api/work-requests', {
+      neededAt: neededAt.toISOString(),
+      freeUntil: freeUntil?.toISOString() ?? null,
+    }),
   withdraw: (id: number) => http.post<void>(`/api/work-requests/${id}/withdraw`),
   fulfil: (id: number) => http.post<void>(`/api/work-requests/${id}/fulfil`),
+}
+
+export const notificationsApi = {
+  list: () => http.get<AppNotification[]>('/api/notifications'),
+  markRead: () => http.post<void>('/api/notifications/read'),
 }
 
 export const planningApi = {

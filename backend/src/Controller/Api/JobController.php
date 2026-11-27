@@ -3,6 +3,7 @@
 namespace App\Controller\Api;
 
 use App\Dto\JobInput;
+use App\Dto\OwnJobInput;
 use App\Dto\ScheduleInput;
 use App\Entity\Job;
 use App\Entity\User;
@@ -12,6 +13,7 @@ use App\Exception\WorkflowException;
 use App\Repository\JobRepository;
 use App\Repository\UserRepository;
 use App\Security\JobVoter;
+use App\Service\Notifier;
 use App\Service\PlannedMove;
 use App\Service\ScheduleChecker;
 use App\Service\ScheduleShifter;
@@ -55,6 +57,7 @@ final class JobController extends AbstractApiController
         private readonly SchedulingSettings $settings,
         private readonly ScheduleShifter $shifter,
         private readonly NormalizerInterface $normalizer,
+        private readonly Notifier $notifier,
     ) {
     }
 
@@ -111,6 +114,50 @@ final class JobController extends AbstractApiController
         $tracker->extendOverruns();
 
         return $this->serialized($this->jobs->findMine($this->currentUser(), new \DateTimeImmutable('today')), self::GROUPS);
+    }
+
+    /**
+     * Freie To-dos: offene Aufgaben ohne Termin und ohne Zustaendigen. Arbeiter
+     * und Lehrlinge koennen sie "nebenbei" starten – sie werden dabei
+     * zustaendig und die Aufgabe kommt ab jetzt in den Kalender.
+     */
+    #[Route('/free', name: 'api_jobs_free', methods: ['GET'])]
+    public function free(): JsonResponse
+    {
+        if (!$this->currentUser()->getRole()->worksInWorkshop()) {
+            throw $this->createAccessDeniedException('Freie Aufgaben gibt es nur für Mitarbeiter der Werkstatt.');
+        }
+
+        return $this->serialized($this->jobs->findFreeTodos(), self::GROUPS);
+    }
+
+    /**
+     * Eigene Aufgabe: Arbeiter und Lehrlinge legen selbst eine Arbeit an, die
+     * ihnen gehoert, und starten sie auf Wunsch gleich (dann steht sie ab
+     * jetzt im Kalender).
+     */
+    #[Route('/own', name: 'api_jobs_own', methods: ['POST'])]
+    public function own(#[MapRequestPayload] OwnJobInput $input, TimeTracker $tracker): JsonResponse
+    {
+        $user = $this->currentUser();
+        if (!$user->getRole()->worksInWorkshop()) {
+            throw $this->createAccessDeniedException('Eigene Aufgaben legen Arbeiter und Lehrlinge an.');
+        }
+
+        $job = (new Job())
+            ->setTitle($input->title)
+            ->setCustomer($input->customer)
+            ->setDescription($input->description)
+            ->setPlannedMinutes($input->plannedMinutes)
+            ->setAssignee($user);
+        $this->em->persist($job);
+        $this->em->flush();
+
+        if ($input->start) {
+            $tracker->start($user, $job);
+        }
+
+        return $this->serialized($job, self::GROUPS, Response::HTTP_CREATED);
     }
 
     /** Details inklusive aller Arbeitsabschnitte und der aktuellen Hinweise. */
@@ -209,6 +256,7 @@ final class JobController extends AbstractApiController
 
         $this->em->persist($job);
         $this->em->flush();
+        $this->notifier->newlyAssigned($job, [], $this->currentUser());
 
         if (true === $input->done) {
             $tracker->complete($job);
@@ -221,9 +269,11 @@ final class JobController extends AbstractApiController
     #[IsGranted('ROLE_SEKRETAERIN')]
     public function update(Job $job, #[MapRequestPayload] JobInput $input, TimeTracker $tracker): JsonResponse
     {
+        $before = Notifier::peopleIds($job);
         $this->apply($job, $input);
         $shift = $this->shiftOverlaps($job);
         $this->em->flush();
+        $this->notifier->newlyAssigned($job, $before, $this->currentUser());
 
         // Abwaertskompatibel: Abhaken ueber das Formular laeuft ueber dieselbe Logik wie /complete.
         if (true === $input->done && !$job->isDone()) {
@@ -260,6 +310,7 @@ final class JobController extends AbstractApiController
     public function schedule(Job $job, #[MapRequestPayload] ScheduleInput $input): JsonResponse
     {
         \assert(null !== $input->startsAt);
+        $before = Notifier::peopleIds($job);
 
         if ($input->changeAssignee) {
             $assignee = null !== $input->assigneeId
@@ -277,6 +328,7 @@ final class JobController extends AbstractApiController
         $job->schedule($input->startsAt, $endsAt);
         $shift = $this->shiftOverlaps($job);
         $this->em->flush();
+        $this->notifier->newlyAssigned($job, $before, $this->currentUser());
 
         return $this->withWarnings($job, shift: $shift);
     }

@@ -94,6 +94,23 @@ class JobRepository extends ServiceEntityRepository
         return $qb->getQuery()->getResult();
     }
 
+    /**
+     * Offene Aufgaben ohne Termin und ohne Zustaendigen (freie To-dos).
+     *
+     * @return Job[]
+     */
+    public function findFreeTodos(): array
+    {
+        return $this->withRelations()
+            ->andWhere('j.assignee IS NULL')
+            ->andWhere('j.startsAt IS NULL')
+            ->andWhere('j.status != :done')
+            ->setParameter('done', JobStatus::Done)
+            ->orderBy('j.createdAt', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
     /** @return Job[] */
     public function findOpen(?User $assignee = null): array
     {

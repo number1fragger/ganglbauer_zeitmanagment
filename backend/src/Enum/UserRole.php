@@ -58,9 +58,4 @@ enum UserRole: string
         return \in_array($this, [self::Chef, self::Secretary], true);
     }
 
-    /** Nur Lehrlinge koennen einem Auftrag zusaetzlich als Unterstuetzung zugeordnet werden. */
-    public function canAssistOnJobs(): bool
-    {
-        return self::Apprentice === $this;
-    }
 }

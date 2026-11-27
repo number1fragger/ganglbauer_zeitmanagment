@@ -10,6 +10,9 @@ final class WorkRequestInput
     public function __construct(
         #[Assert\NotNull(message: 'Bitte angeben, ab wann du wieder Arbeit brauchst.')]
         public readonly ?\DateTimeImmutable $neededAt = null,
+
+        /** Optional: frei bis (Arbeit fuer mehr Zeit, z. B. bis naechste Woche Mittwoch). */
+        public readonly ?\DateTimeImmutable $freeUntil = null,
     ) {
     }
 }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Job, User } from '@/api/types'
-import { canStart, canWorkOn, isDone, isOverdue, priorityColor, workState } from '@/utils/domain'
+import { canPause, canStart, canWorkOn, isDone, isOverdue, priorityColor, workState } from '@/utils/domain'
 import { formatDayMonth, formatRange, formatTime, sameDay, spanDays } from '@/utils/time'
 import AppIcon from './AppIcon.vue'
 import CustomerTag from './CustomerTag.vue'
@@ -68,12 +68,12 @@ const when = computed(() => {
       <span
         v-if="job.apprentice"
         class="avatar avatar--small task__apprentice"
-        :title="`Lehrling: ${job.apprentice.fullName}`"
+        :title="`Zweite Person: ${job.apprentice.fullName}`"
         >{{ job.apprentice.initials }}</span
       >
     </header>
     <p v-if="user && job.apprentice?.id === user.id" class="task__role">
-      Als Lehrling eingeteilt · zuständig: {{ job.assignee?.fullName ?? 'noch niemand' }}
+      Als zweite Person eingeteilt · zuständig: {{ job.assignee?.fullName ?? 'noch niemand' }}
     </p>
 
     <div class="task__chips">
@@ -126,7 +126,7 @@ const when = computed(() => {
         <AppIcon name="play" :size="13" />
       </button>
       <button
-        v-if="job.running"
+        v-if="canPause(job, user)"
         class="task__action task__action--pause"
         :disabled="busy"
         aria-label="Pausieren"

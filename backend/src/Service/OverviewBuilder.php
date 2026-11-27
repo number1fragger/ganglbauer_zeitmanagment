@@ -55,6 +55,7 @@ class OverviewBuilder
                 'id' => $request->getId(),
                 'user' => $this->describe($user),
                 'neededAt' => $request->getNeededAt()->format(\DATE_ATOM),
+                'freeUntil' => $request->getFreeUntil()?->format(\DATE_ATOM),
             ];
         }
 

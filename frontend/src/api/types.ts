@@ -63,6 +63,8 @@ export interface Job {
   actualMinutes: number
   started: boolean
   running: boolean
+  /** Fuer wen gerade Zeit laeuft (zustaendige und zweite Person getrennt). */
+  runningUserIds: number[]
   paused: boolean
   runningSince: string | null
   /** Hier stoppt die laufende Zeit von selbst (Mittagspause bzw. abends). */
@@ -142,8 +144,19 @@ export interface WorkRequest {
   id: number
   user: UserRef
   neededAt: string
+  /** Optional: frei bis (Arbeit fuer mehr Zeit). */
+  freeUntil: string | null
   status: 'offen' | 'zugeteilt' | 'zurueckgezogen'
   createdAt: string
+}
+
+export interface AppNotification {
+  id: number
+  type: 'neue_arbeit' | 'zeitueberschreitung'
+  message: string
+  jobId: number | null
+  createdAt: string
+  readAt: string | null
 }
 
 export interface WorkerStatus {
@@ -174,7 +187,7 @@ export interface AbsenceConflict {
 export interface Overview {
   generatedAt: string
   workers: OverviewWorker[]
-  requests: { id: number; user: UserRef; neededAt: string }[]
+  requests: { id: number; user: UserRef; neededAt: string; freeUntil: string | null }[]
   conflicts: Conflict[]
   absenceConflicts: AbsenceConflict[]
   followUps: FollowUp[]

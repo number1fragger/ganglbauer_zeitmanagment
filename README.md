@@ -61,7 +61,8 @@ Läuft im Browser auf PC, Tablet und Handy, ohne Installation auf den Geräten.
 | | Chef | Sekretärin | Arbeiter | Lehrling | Übersicht |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | Alle Kalender und Aufgaben ansehen | ✓ | ✓ | – | – | ✓ |
-| Eigene Arbeiten sehen und Zeit erfassen | ✓ | ✓ | ✓ | ✓ | – |
+| Bekommt Arbeiten zugeteilt, erfasst eigene Zeit | – | – | ✓ | ✓ | – |
+| Zeit jedes Mitarbeiters starten und stoppen | ✓ | ✓ | – | – | – |
 | Aufträge anlegen, einplanen, verschieben | ✓ | ✓ | – | – | – |
 | Abwesenheiten eintragen | ✓ | ✓ | – | – | – |
 | Auswertung | ✓ | ✓ | – | – | – |
@@ -69,6 +70,10 @@ Läuft im Browser auf PC, Tablet und Handy, ohne Installation auf den Geräten.
 
 - **Arbeiter** und **Lehrlinge** sehen nur ihre eigenen Aufträge. Lehrlinge sehen zusätzlich die,
   bei denen sie mithelfen.
+- **Chef** und **Sekretärin** planen nur und bekommen selbst keine Arbeit. Dafür starten,
+  pausieren und stoppen sie die Zeit für jeden Mitarbeiter: im Auftrag, bei den Aufgaben oder im
+  Dashboard mit dem Stopp-Knopf neben der laufenden Zeit. Die Zeit wird immer auf den zuständigen
+  Mitarbeiter gebucht.
 - **Übersicht** ist ein reines Anzeige-Konto. Es braucht **keinen Namen und keine Wochenstunden**,
   sondern nur Benutzername und Passwort.
 - Die Rechte prüft der Server bei jeder Aktion. Wer etwas nicht darf, kann es auch über Umwege
@@ -157,6 +162,13 @@ ungefragt.
 
 ![Abwesenheit](docs/screenshots/07-abwesenheit.jpg)
 
+### „… braucht Arbeit“ zuteilen
+
+Meldet ein Mitarbeiter „Brauche Arbeit“, steht das im Dashboard und im Kalender unter den
+Hinweisen. **Zuteilen** öffnet die To-do-Liste: Suchen, bei einem Auftrag auf **Zuteilen**
+klicken, und er wird für diesen Mitarbeiter ab dem gewünschten Zeitpunkt eingeplant. Passt nichts,
+legt **Neuen Auftrag anlegen** wie gewohnt einen neuen an. Die Anfrage gilt danach als erledigt.
+
 ### Tastaturkürzel im Kalender
 
 | Taste | Wirkung |
@@ -185,10 +197,12 @@ Nach dem Anmelden öffnet sich **Meine Arbeiten**, die eigene Liste für heute u
 | **Pausieren** | Die Zeit stoppt, z. B. für die Mittagspause, ein Ersatzteil oder Feierabend. |
 | **Fortsetzen** | Die Zeit läuft weiter, alle Abschnitte werden zusammengezählt. |
 | **Abschließen** | Der Auftrag ist erledigt. |
-| **Brauche Arbeit** | Meldet der Planung, ab wann man frei ist. |
+| **Brauche Arbeit** | Meldet der Planung, ab wann man frei ist: einer der nächsten Werktage oder unter „Anderer Tag“ jeder Werktag bis 12 Wochen voraus, früh oder Nachmittag. |
 
 - Es läuft immer nur **eine** Zeiterfassung pro Person. Wer eine andere Arbeit startet, pausiert
   die vorige automatisch.
+- **Mittagspause:** Montag bis Donnerstag stoppt die Zeit um 12:00 von selbst, nach der Pause
+  auf **Fortsetzen** tippen. Freitag wird ohne Pause durchgearbeitet.
 - **Vergessen zu pausieren?** Die App beendet die Zeiterfassung spätestens um 20:00 Uhr und
   markiert sie als „auto. beendet“.
 - Am Handy funktioniert alles genauso.
@@ -227,6 +241,7 @@ die folgenden Aufträge dieses Mitarbeiters **rücken im selben Takt nach hinten
 | 10:08 *(pausiert)* | 08:00–10:08 | 10:08–11:08 |
 
 - Die Mittagspause wird übersprungen: Was über 12:00 hinausgeht, läuft ab 13:00 weiter.
+- Um 12:00 stoppt die laufende Zeit ohnehin von selbst (Montag bis Donnerstag).
 - Aufträge, die **bewusst parallel** laufen, bleiben, wo sie sind.
 - Andere Mitarbeiter sind nicht betroffen.
 
@@ -252,10 +267,11 @@ ziehen. Chef oder Sekretärin wählen aus, was übernommen wird.
 | Tag | Arbeitszeit | Mittagspause |
 | --- | --- | --- |
 | Montag bis Donnerstag | 07:30 – 17:00 | 12:00 – 13:00 |
-| Freitag | 07:30 – 14:00 | 12:00 – 13:00 |
+| Freitag | 07:30 – 13:15 | keine (durchgehend) |
 | Samstag, Sonntag | arbeitsfrei | |
 
-Termine außerhalb dieser Zeiten sind möglich. Die App warnt dann, verhindert sie aber nicht. Die
+In der Mittagspause stoppt eine laufende Zeiterfassung von selbst. Termine außerhalb dieser
+Zeiten sind möglich. Die App warnt dann, verhindert sie aber nicht. Die
 Zeiten ändert die IT an einer einzigen Stelle (siehe [docs/TECHNIK.md](docs/TECHNIK.md#arbeitszeiten)).
 
 ---

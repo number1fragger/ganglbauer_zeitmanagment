@@ -369,8 +369,17 @@ class Job
         return $this->assignee;
     }
 
+    /**
+     * Zustaendig sein koennen nur Arbeiter und Lehrlinge – Chef, Sekretaerin
+     * und das Uebersichts-Konto bekommen keine Arbeiten. Eine schon
+     * bestehende Zuteilung bleibt beim Bearbeiten erhalten.
+     */
     public function setAssignee(?User $assignee): static
     {
+        if (null !== $assignee && $assignee !== $this->assignee && !$assignee->getRole()->worksInWorkshop()) {
+            throw new InvalidInputException(sprintf('%s (%s) bekommt keine Arbeiten zugeteilt. Bitte einen Arbeiter oder Lehrling wählen.', $assignee->getFullName(), $assignee->getRole()->label()));
+        }
+
         $this->assignee = $assignee;
 
         return $this;
@@ -547,6 +556,13 @@ class Job
     public function getRunningSince(): ?\DateTimeImmutable
     {
         return $this->getRunningEntry()?->getStartedAt();
+    }
+
+    /** Hier stoppt die laufende Zeit von selbst (Mittagspause bzw. abends) – die Live-Uhr haelt dort an. */
+    #[Groups(['job:read'])]
+    public function getRunningUntil(): ?\DateTimeImmutable
+    {
+        return $this->getRunningEntry()?->autoCloseAt();
     }
 
     /** Erster tatsaechlicher Arbeitsbeginn. */

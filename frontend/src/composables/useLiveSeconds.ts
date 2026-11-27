@@ -4,7 +4,8 @@ import { useNow } from './useNow'
 
 /**
  * Ist-Zeit einer Arbeit in Sekunden. Laeuft gerade ein Abschnitt, zaehlt sie
- * jede Sekunde weiter (Basis: Serverwert + Zeit seit dem Laden).
+ * jede Sekunde weiter (Basis: Serverwert + Zeit seit dem Laden) – aber nur
+ * bis runningUntil, wo die Zeit von selbst stoppt (z. B. 12:00 Mittagspause).
  */
 export function useLiveSeconds(job: () => Job): ComputedRef<number> {
   const now = useNow(1000)
@@ -16,8 +17,9 @@ export function useLiveSeconds(job: () => Job): ComputedRef<number> {
   )
 
   return computed(() => {
-    const { actualSeconds, running } = job()
+    const { actualSeconds, running, runningUntil } = job()
     if (!running) return actualSeconds
-    return actualSeconds + Math.max(0, Math.floor((now.value.getTime() - loadedAt.value) / 1000))
+    const until = runningUntil ? Math.min(now.value.getTime(), new Date(runningUntil).getTime()) : now.value.getTime()
+    return actualSeconds + Math.max(0, Math.floor((until - loadedAt.value) / 1000))
   })
 }

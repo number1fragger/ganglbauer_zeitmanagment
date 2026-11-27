@@ -4,6 +4,7 @@ namespace App\Entity;
 
 use App\Repository\TimeEntryRepository;
 use App\Util\LocalTime;
+use App\Util\WorkingHours;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Attribute\Groups;
 
@@ -153,11 +154,20 @@ class TimeEntry
     }
 
     /**
-     * Spaetestes Ende eines offenen Abschnitts: 20:00 am Starttag,
-     * mindestens aber vier Stunden nach dem Start.
+     * Spaetestes Ende eines offenen Abschnitts: der Beginn der naechsten Pause
+     * am Starttag (die Zeit stoppt mittags von selbst), sonst 20:00 am
+     * Starttag, mindestens aber vier Stunden nach dem Start.
      */
     public function autoCloseAt(): \DateTimeImmutable
     {
+        foreach (WorkingHours::breaksOn($this->startedAt) as [$from]) {
+            [$hour, $minute] = array_map('intval', explode(':', $from));
+            $breakStart = $this->startedAt->setTime($hour, $minute);
+            if ($this->startedAt < $breakStart) {
+                return $breakStart;
+            }
+        }
+
         $evening = $this->startedAt->setTime(self::AUTO_CLOSE_HOUR, 0);
         $latest = $this->startedAt->modify(sprintf('+%d hours', self::MAX_OPEN_HOURS));
 

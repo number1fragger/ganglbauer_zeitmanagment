@@ -106,15 +106,15 @@ final class SchedulingTest extends ApiTestCase
     public function testShiftedJobContinuesOnNextWorkday(): void
     {
         $this->parallel(false);
-        // Freitag 13:00-14:00 (1 h).
-        $later = $this->createJob(['startsAt' => '2026-10-02T13:00:00+02:00', 'minutes' => 60]);
-        // Neu Freitag 12:30-13:30 -> das spaetere startet 13:30 und hat bis 14:00 nur 30 min, der Rest am Montag.
-        $this->createJob(['startsAt' => '2026-10-02T12:30:00+02:00', 'minutes' => 60]);
+        // Freitag 12:00-13:00 (1 h, freitags ohne Mittagspause).
+        $later = $this->createJob(['startsAt' => '2026-10-02T12:00:00+02:00', 'minutes' => 60]);
+        // Neu Freitag 11:30-12:30 -> das spaetere startet 12:30 und hat bis 13:15 nur 45 min, der Rest am Montag.
+        $this->createJob(['startsAt' => '2026-10-02T11:30:00+02:00', 'minutes' => 60]);
 
-        self::assertSame('Fri 13:30-Mon 08:00', $this->times($later['id']));
+        self::assertSame('Fri 12:30-Mon 07:45', $this->times($later['id']));
 
-        // Neu bis Freitag 14:00 -> das naechste beginnt am Montag 07:30.
-        $this->createJob(['startsAt' => '2026-10-02T13:30:00+02:00', 'minutes' => 30, 'title' => 'Z']);
+        // Neu bis Freitag 13:15 -> das naechste beginnt am Montag 07:30.
+        $this->createJob(['startsAt' => '2026-10-02T12:30:00+02:00', 'minutes' => 45, 'title' => 'Z']);
         self::assertSame('Mon 07:30-Mon 08:30', $this->times($later['id']));
     }
 

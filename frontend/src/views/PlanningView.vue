@@ -6,6 +6,7 @@ import { errorMessage } from '@/api/http'
 import type { Absence, Job, Overview, OverviewWorker } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import AbsenceDialog from '@/components/AbsenceDialog.vue'
+import AssignRequestDialog from '@/components/AssignRequestDialog.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import AgendaList from '@/components/calendar/AgendaList.vue'
 import DayCalendar from '@/components/calendar/DayCalendar.vue'
@@ -139,6 +140,8 @@ const visibleWorkers = ref<number[]>([])
 
 const workers = computed(() => overview.value?.workers ?? [])
 const workerRefs = computed(() => workers.value.map((w) => w.user))
+/** frei ab je Mitarbeiter – Vorschlag fuer den Beginn eines neuen Auftrags */
+const availability = computed(() => Object.fromEntries(workers.value.map((w) => [w.user.id, w.availableFrom])))
 
 const involves = (job: Job, id: number) => job.assignee?.id === id || job.apprentice?.id === id
 
@@ -385,12 +388,27 @@ function createJob(defaults: DialogState['defaults'] = {}): void {
   dialog.value = { job: null, defaults }
 }
 
+/** "… braucht Arbeit": zuerst ein To-do auswaehlen, sonst neuen Auftrag anlegen. */
+const assigning = ref<Overview['requests'][number] | null>(null)
+
 function assignRequest(request: Overview['requests'][number]): void {
+  assigning.value = request
+}
+
+function createForRequest(): void {
+  const request = assigning.value
+  assigning.value = null
+  if (!request) return
   dialog.value = {
     job: null,
     defaults: { startsAt: new Date(request.neededAt), assigneeId: request.user.id },
     requestId: request.id,
   }
+}
+
+async function onAssigned(): Promise<void> {
+  assigning.value = null
+  await load()
 }
 
 /** Vom Server verschobene Auftraege sofort uebernehmen (load gleicht danach ab) und melden. */
@@ -569,7 +587,7 @@ function onKeydown(event: KeyboardEvent): void {
     return
   }
 
-  if (typing || dialog.value || absenceDialog.value !== undefined || planning.value) return
+  if (typing || dialog.value || assigning.value || absenceDialog.value !== undefined || planning.value) return
 
   if (event.key === 'ArrowLeft') {
     event.preventDefault()
@@ -815,12 +833,20 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
       </section>
     </div>
 
+    <AssignRequestDialog
+      v-if="assigning"
+      :request="assigning"
+      @close="assigning = null"
+      @assigned="onAssigned"
+      @create-new="createForRequest"
+    />
     <JobDialog
       v-if="dialog"
       ref="jobDialogRef"
       :job="dialog.job"
       :defaults="dialog.defaults"
       :workers="workerRefs"
+      :availability="availability"
       @close="dialog = null"
       @saved="onSaved"
       @deleted="closeAndReload"

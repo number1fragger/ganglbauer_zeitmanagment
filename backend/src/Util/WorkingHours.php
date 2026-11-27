@@ -25,12 +25,16 @@ final class WorkingHours
         2 => ['07:30', '17:00'],
         3 => ['07:30', '17:00'],
         4 => ['07:30', '17:00'],
-        5 => ['07:30', '14:00'],
+        5 => ['07:30', '13:15'],
     ];
 
-    /** Pausen an jedem Arbeitstag – in dieser Zeit wird nicht eingeplant. */
+    /**
+     * Pausen [Beginn, Ende, Bezeichnung, ISO-Wochentage] – in dieser Zeit wird
+     * nicht eingeplant und eine laufende Zeiterfassung endet zu Pausenbeginn.
+     * Freitag wird ohne Pause durchgearbeitet.
+     */
     public const BREAKS = [
-        ['12:00', '13:00', 'Mittagspause'],
+        ['12:00', '13:00', 'Mittagspause', [1, 2, 3, 4]],
     ];
 
     /** Schutz vor Endlosschleifen bei absurd langen Dauern. */
@@ -52,7 +56,7 @@ final class WorkingHours
         }
 
         $windows = [[self::at($day, $hours[0]), self::at($day, $hours[1])]];
-        foreach (self::BREAKS as [$from, $to]) {
+        foreach (self::breaksOn($day) as [$from, $to]) {
             $breakStart = self::at($day, $from);
             $breakEnd = self::at($day, $to);
             $split = [];
@@ -172,7 +176,7 @@ final class WorkingHours
             return null;
         }
 
-        foreach (self::BREAKS as [$from, $to]) {
+        foreach (self::breaksOn($moment) as [$from, $to]) {
             $breakStart = self::at($moment, $from);
             $breakEnd = self::at($moment, $to);
             $inside = $asEnd ? $moment > $breakStart && $moment <= $breakEnd : $moment >= $breakStart && $moment < $breakEnd;
@@ -260,7 +264,7 @@ final class WorkingHours
         return $warnings;
     }
 
-    /** "Mo–Do 07:30–17:00, Fr 07:30–14:00, Mittagspause 12:00–13:00" */
+    /** "Mo–Do 07:30–17:00, Fr 07:30–13:15, Mittagspause 12:00–13:00 (Mo–Do)" */
     public static function summary(): string
     {
         $groups = [];
@@ -272,12 +276,10 @@ final class WorkingHours
 
         $parts = [];
         foreach ($groups as $range => $days) {
-            $first = mb_substr(self::WEEKDAYS[$days[0]], 0, 2);
-            $last = mb_substr(self::WEEKDAYS[$days[\count($days) - 1]], 0, 2);
-            $parts[] = (\count($days) > 1 ? $first.'–'.$last : $first).' '.$range;
+            $parts[] = self::dayRange($days).' '.$range;
         }
-        foreach (self::BREAKS as [$from, $to, $label]) {
-            $parts[] = sprintf('%s %s–%s', $label, $from, $to);
+        foreach (self::BREAKS as [$from, $to, $label, $days]) {
+            $parts[] = sprintf('%s %s–%s (%s)', $label, $from, $to, self::dayRange($days));
         }
 
         return implode(', ', $parts);
@@ -299,7 +301,7 @@ final class WorkingHours
         return [
             'timezone' => date_default_timezone_get(),
             'days' => $days,
-            'breaks' => array_map(static fn (array $b): array => ['start' => $b[0], 'end' => $b[1], 'label' => $b[2]], self::BREAKS),
+            'breaks' => array_map(static fn (array $b): array => ['start' => $b[0], 'end' => $b[1], 'label' => $b[2], 'days' => $b[3]], self::BREAKS),
             'summary' => self::summary(),
         ];
     }
@@ -314,7 +316,7 @@ final class WorkingHours
             return sprintf('an einem arbeitsfreien Tag (%s)', self::WEEKDAYS[$weekday]);
         }
 
-        foreach (self::BREAKS as [$from, $to, $label]) {
+        foreach (self::breaksOn($moment) as [$from, $to, $label]) {
             $breakStart = self::at($moment, $from);
             $breakEnd = self::at($moment, $to);
             if ($asStart ? $moment >= $breakStart && $moment < $breakEnd : $moment > $breakStart && $moment <= $breakEnd) {
@@ -323,6 +325,27 @@ final class WorkingHours
         }
 
         return sprintf('außerhalb der Arbeitszeit (%s: %s–%s Uhr)', self::WEEKDAYS[$weekday], $hours[0], $hours[1]);
+    }
+
+    /**
+     * Pausen, die an diesem Tag gelten.
+     *
+     * @return list<array{0: string, 1: string, 2: string, 3: list<int>}>
+     */
+    public static function breaksOn(\DateTimeImmutable $day): array
+    {
+        $weekday = (int) LocalTime::of($day)->format('N');
+
+        return array_values(array_filter(self::BREAKS, static fn (array $b): bool => \in_array($weekday, $b[3], true)));
+    }
+
+    /** [1, 2, 3, 4] -> "Mo–Do", [5] -> "Fr" */
+    private static function dayRange(array $days): string
+    {
+        $first = mb_substr(self::WEEKDAYS[$days[0]], 0, 2);
+        $last = mb_substr(self::WEEKDAYS[$days[\count($days) - 1]], 0, 2);
+
+        return \count($days) > 1 ? $first.'–'.$last : $first;
     }
 
     private static function at(\DateTimeImmutable $day, string $time): \DateTimeImmutable

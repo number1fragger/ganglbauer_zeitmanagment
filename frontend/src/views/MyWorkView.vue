@@ -22,10 +22,11 @@ import {
   formatDayMonth,
   formatRange,
   formatTime,
-  isWeekend,
+  fromDateKey,
   nextWorkday,
   relativeDay,
   startOfDay,
+  toDateKey,
   weekdayName,
 } from '@/utils/time'
 
@@ -163,35 +164,34 @@ function slotLabel(at: Date): string {
 }
 
 /**
- * Arbeitsbeginn und Beginn nach der Mittagspause eines Tages – aus den
- * zentralen Arbeitszeiten (GET /api/working-hours).
+ * Arbeitsbeginn, Beginn nach der Mittagspause und Arbeitsende eines Tages –
+ * aus den zentralen Arbeitszeiten (GET /api/working-hours). Ohne Pause
+ * (Freitag) gibt es keinen eigenen Nachmittag; arbeitsfreie Tage: null.
  */
-function dayParts(day: Date): { morning: Date; afternoon: Date; end: Date } {
+function dayParts(day: Date): { morning: Date; afternoon: Date | null; end: Date } | null {
   const windows = workingHours.value ? windowsOn(workingHours.value, day) : []
   const first = windows[0]
   const last = windows[windows.length - 1]
-  if (!first || !last) {
-    const fallback = new Date(day.getFullYear(), day.getMonth(), day.getDate(), 8)
-    return { morning: fallback, afternoon: fallback, end: fallback }
-  }
-  return { morning: first[0], afternoon: (windows[1] ?? first)[0], end: last[1] }
+  if (!first || !last) return null
+  return { morning: first[0], afternoon: windows[1]?.[0] ?? null, end: last[1] }
+}
+
+function slotOf(at: Date): Slot {
+  return { key: at.toISOString(), label: slotLabel(at), detail: `${formatDayMonth(at)} · ab ${formatTime(at)}`, at, locked: false }
 }
 
 /** Drei waehlbare Zeitpunkte ab dem naechsten Werktag; heute ist zu kurzfristig. */
 const slots = computed<Slot[]>(() => {
   const first = dayParts(nextWorkday(now.value))
   const second = dayParts(nextWorkday(nextWorkday(now.value)))
-
-  const options = [first.morning, first.afternoon, second.morning].map((date) => ({
-    key: date.toISOString(),
-    label: slotLabel(date),
-    detail: `${formatDayMonth(date)} · ab ${formatTime(date)}`,
-    at: date,
-    locked: false,
-  }))
+  const third = dayParts(nextWorkday(nextWorkday(nextWorkday(now.value))))
+  const options = [first?.morning, first?.afternoon, second?.morning, second?.afternoon, third?.morning]
+    .filter((date): date is Date => !!date)
+    .slice(0, 3)
+    .map(slotOf)
 
   const today = dayParts(startOfDay(now.value))
-  if (!isWeekend(now.value) && now.value < today.end) {
+  if (today?.afternoon && now.value < today.end) {
     options.push({
       key: 'today',
       label: slotLabel(today.afternoon),
@@ -203,6 +203,37 @@ const slots = computed<Slot[]>(() => {
 
   return options
 })
+
+// ---- Anderer Tag: z. B. naechsten Montag oder in drei Wochen ---------------
+
+/** So weit voraus laesst sich Arbeit anfordern. */
+const MAX_WEEKS_AHEAD = 12
+
+const customDay = ref('')
+const customPart = ref<'morning' | 'afternoon'>('morning')
+const customMin = computed(() => toDateKey(nextWorkday(now.value)))
+const customMax = computed(() => toDateKey(addDays(startOfDay(now.value), MAX_WEEKS_AHEAD * 7)))
+const customParts = computed(() => {
+  const day = fromDateKey(customDay.value)
+  return day ? dayParts(day) : null
+})
+
+/** Gewaehlter Zeitpunkt – null, solange kein Werktag gewaehlt ist. */
+const customAt = computed<Date | null>(() => {
+  const parts = customParts.value
+  if (!parts || customDay.value < customMin.value || customDay.value > customMax.value) return null
+  return customPart.value === 'afternoon' && parts.afternoon ? parts.afternoon : parts.morning
+})
+
+const customHint = computed(() => {
+  if (!customDay.value) return ''
+  if (customDay.value < customMin.value) return 'Frühestens für den nächsten Werktag.'
+  if (customDay.value > customMax.value) return `Höchstens ${MAX_WEEKS_AHEAD} Wochen im Voraus.`
+  if (!customParts.value) return 'An diesem Tag wird nicht gearbeitet.'
+  return customAt.value ? `${slotLabel(customAt.value)}, ${formatDayMonth(customAt.value)} ab ${formatTime(customAt.value)}` : ''
+})
+
+const requestCustom = () => customAt.value && requestWork(slotOf(customAt.value))
 
 const isRequested = (slot: Slot) =>
   request.value !== null && new Date(request.value.neededAt).getTime() === slot.at.getTime()
@@ -350,6 +381,30 @@ const withdraw = () =>
               </button>
             </li>
           </ul>
+
+          <form class="request__custom" @submit.prevent="requestCustom">
+            <span class="field__label">Anderer Tag</span>
+            <div class="request__custom-row">
+              <input
+                v-model="customDay"
+                class="input"
+                type="date"
+                :min="customMin"
+                :max="customMax"
+                aria-label="Tag, ab dem Arbeit gebraucht wird"
+              />
+              <select v-model="customPart" class="input" aria-label="Tageszeit">
+                <option value="morning">früh</option>
+                <option value="afternoon" :disabled="customParts !== null && !customParts.afternoon">
+                  Nachmittag
+                </option>
+              </select>
+              <button class="btn btn--outline btn--small" :disabled="!customAt || busyKey !== null">
+                Anfragen
+              </button>
+            </div>
+            <small v-if="customHint" class="muted">{{ customHint }}</small>
+          </form>
 
           <p v-if="request" class="request__current">
             Angefragt: {{ describeMoment(new Date(request.neededAt)) }}.
@@ -534,6 +589,20 @@ const withdraw = () =>
 .request .section-title {
   display: flex;
   align-items: center;
+  gap: 8px;
+}
+
+.request__custom {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.request__custom-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
   gap: 8px;
 }
 

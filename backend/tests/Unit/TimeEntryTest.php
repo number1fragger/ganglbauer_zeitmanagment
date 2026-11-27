@@ -12,10 +12,10 @@ final class TimeEntryTest extends TestCase
     public function testDurationOfClosedEntry(): void
     {
         $entry = $this->entry(new \DateTimeImmutable('2026-01-07 08:00:00'))
-            ->stop(new \DateTimeImmutable('2026-01-07 12:30:00'));
+            ->stop(new \DateTimeImmutable('2026-01-07 11:30:00'));
 
-        self::assertSame(270, $entry->getDurationMinutes());
-        self::assertSame(270 * 60, $entry->getDurationSeconds());
+        self::assertSame(210, $entry->getDurationMinutes());
+        self::assertSame(210 * 60, $entry->getDurationSeconds());
         self::assertFalse($entry->isRunning());
         self::assertFalse($entry->isAutoClosed());
     }
@@ -47,19 +47,48 @@ final class TimeEntryTest extends TestCase
 
     public function testRunningEntryCountsUntilNow(): void
     {
-        $entry = $this->entry(new \DateTimeImmutable('-90 minutes'));
+        $entry = $this->entry(new \DateTimeImmutable('2026-01-07 13:00:00'));
 
         self::assertTrue($entry->isRunning());
-        self::assertGreaterThanOrEqual(89, $entry->getDurationMinutes());
+        self::assertSame(90 * 60, $entry->getDurationSeconds(new \DateTimeImmutable('2026-01-07 14:30:00')));
+    }
+
+    /** Mittags stoppt die Zeit von selbst – die Pause zaehlt nie als Arbeitszeit. */
+    public function testRunningTimeStopsAtLunch(): void
+    {
+        $entry = $this->entry(new \DateTimeImmutable('2026-01-07 08:00:00')); // Mittwoch
+
+        self::assertSame('2026-01-07 12:00', $entry->autoCloseAt()->format('Y-m-d H:i'));
+        self::assertSame(4 * 3600, $entry->getDurationSeconds(new \DateTimeImmutable('2026-01-07 12:40:00')));
+        self::assertFalse($entry->closeIfStale(new \DateTimeImmutable('2026-01-07 11:59:00')));
+        self::assertTrue($entry->closeIfStale(new \DateTimeImmutable('2026-01-07 12:01:00')));
+        self::assertTrue($entry->isAutoClosed());
+        self::assertSame('2026-01-07 12:00', $entry->getEndedAt()?->format('Y-m-d H:i'));
+    }
+
+    public function testStartedDuringLunchRunsUntilEvening(): void
+    {
+        $entry = $this->entry(new \DateTimeImmutable('2026-01-07 12:20:00'));
+
+        self::assertSame('2026-01-07 20:00', $entry->autoCloseAt()->format('Y-m-d H:i'));
+    }
+
+    /** Freitag ohne Mittagspause – die Zeit laeuft durch. */
+    public function testFridayHasNoLunchStop(): void
+    {
+        $entry = $this->entry(new \DateTimeImmutable('2026-01-09 08:00:00'));
+
+        self::assertFalse($entry->closeIfStale(new \DateTimeImmutable('2026-01-09 12:30:00')));
+        self::assertSame('2026-01-09 20:00', $entry->autoCloseAt()->format('Y-m-d H:i'));
     }
 
     /** Vergessen zu stoppen: ueber Nacht entsteht keine Arbeitszeit. */
     public function testForgottenEntryIsCappedInTheEvening(): void
     {
-        $entry = $this->entry(new \DateTimeImmutable('2026-01-07 08:00:00'));
+        $entry = $this->entry(new \DateTimeImmutable('2026-01-07 13:00:00'));
         $nextMorning = new \DateTimeImmutable('2026-01-08 07:30:00');
 
-        self::assertSame(12 * 3600, $entry->getDurationSeconds($nextMorning));
+        self::assertSame(7 * 3600, $entry->getDurationSeconds($nextMorning));
         self::assertTrue($entry->closeIfStale($nextMorning));
         self::assertTrue($entry->isAutoClosed());
         self::assertSame('2026-01-07 20:00', $entry->getEndedAt()?->format('Y-m-d H:i'));
@@ -74,7 +103,7 @@ final class TimeEntryTest extends TestCase
 
     public function testEntryWithinTheDayIsNotStale(): void
     {
-        $entry = $this->entry(new \DateTimeImmutable('2026-01-07 08:00:00'));
+        $entry = $this->entry(new \DateTimeImmutable('2026-01-07 13:00:00'));
 
         self::assertFalse($entry->closeIfStale(new \DateTimeImmutable('2026-01-07 16:00:00')));
         self::assertTrue($entry->isRunning());

@@ -34,9 +34,10 @@ final class ExtensionsApiTest extends ApiTestCase
         $config = $this->api('GET', '/api/working-hours', $this->worker);
 
         self::assertSame(['start' => '07:30', 'end' => '17:00'], $config['days']['4']);
-        self::assertSame(['start' => '07:30', 'end' => '14:00'], $config['days']['5']);
+        self::assertSame(['start' => '07:30', 'end' => '13:15'], $config['days']['5']);
         self::assertNull($config['days']['7']);
         self::assertSame('12:00', $config['breaks'][0]['start']);
+        self::assertSame([1, 2, 3, 4], $config['breaks'][0]['days'], 'Freitag ohne Mittagspause');
     }
 
     /** Dauer -> Ende (Mittagspause zaehlt nicht), Beginn aendern behaelt die Dauer. */
@@ -66,9 +67,9 @@ final class ExtensionsApiTest extends ApiTestCase
         ]);
         self::assertSame(270, $changed['workMinutes']);
 
-        // Mehrtaegig: Fr 13:00 + 3 h endet Mo 09:30.
+        // Mehrtaegig: Fr 13:00 + 3 h – Fr bis 13:15, Rest am Montag bis 10:15.
         $long = $this->createJob(['startsAt' => '2026-10-02T13:00:00+02:00', 'durationMinutes' => 180]);
-        self::assertSame('2026-10-05T09:30:00+02:00', $long['endsAt']);
+        self::assertSame('2026-10-05T10:15:00+02:00', $long['endsAt']);
 
         // Widerspruechliche Angaben werden abgelehnt.
         $this->api('POST', '/api/jobs', $this->chef, [
@@ -280,6 +281,36 @@ final class ExtensionsApiTest extends ApiTestCase
         self::assertResponseIsSuccessful();
 
         $this->api('POST', '/api/users', $this->chef, ['username' => 'jürgen!', 'firstName' => 'J', 'lastName' => 'X', 'role' => 'arbeiter', 'password' => 'geheim123'], 422);
+    }
+
+    public function testPlannersStartAndStopTimeForTheAssignee(): void
+    {
+        $id = $this->createJob(['title' => 'Bremsen', 'startsAt' => '2026-09-28T08:00:00+02:00', 'minutes' => 120])['id'];
+        $other = $this->createJob(['title' => 'Reifen', 'startsAt' => '2026-09-28T10:00:00+02:00', 'minutes' => 60])['id'];
+
+        $this->api('POST', "/api/jobs/$other/start", $this->worker);
+        $this->at('2026-09-28 08:30');
+        $started = $this->api('POST', "/api/jobs/$id/start", $this->secretary);
+        self::assertTrue($started['running']);
+
+        // Die Zeit laeuft fuer den Arbeiter, seine andere Arbeit ist pausiert.
+        $detail = $this->api('GET', "/api/jobs/$id", $this->chef);
+        self::assertSame($this->worker->getId(), $detail['timeEntries'][0]['user']['id']);
+        self::assertFalse($this->api('GET', "/api/jobs/$other", $this->chef)['running']);
+
+        $this->at('2026-09-28 09:00');
+        self::assertFalse($this->api('POST', "/api/jobs/$id/pause", $this->chef)['running']);
+        self::assertSame(30, $this->api('GET', "/api/jobs/$id", $this->worker)['actualMinutes']);
+    }
+
+    public function testSecretaryGetsNoWork(): void
+    {
+        $this->api('POST', '/api/jobs', $this->chef, ['title' => 'Für Clara', 'assigneeId' => $this->secretary->getId()], 422);
+        $this->api('POST', '/api/work-requests', $this->secretary, ['neededAt' => '2026-09-29T07:30:00+02:00'], 403);
+
+        $workers = array_column(array_column($this->api('GET', '/api/overview', $this->chef)['workers'], 'user'), 'id');
+        self::assertNotContains($this->secretary->getId(), $workers, 'keine Spalte im Kalender');
+        self::assertContains($this->worker->getId(), $workers);
     }
 
     public function testApprenticeRights(): void

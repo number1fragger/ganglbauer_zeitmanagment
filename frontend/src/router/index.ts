@@ -46,7 +46,7 @@ const router = createRouter({
           path: 'meine-arbeit',
           name: 'my-work',
           component: () => import('@/views/MyWorkView.vue'),
-          meta: { roles: ['chef', 'sekretaerin', 'arbeiter', 'lehrling'] },
+          meta: { roles: ['arbeiter', 'lehrling'] },
         },
         {
           path: 'auswertung',

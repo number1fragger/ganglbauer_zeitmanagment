@@ -114,6 +114,23 @@ final class WorkProgressTest extends ApiTestCase
         self::assertSame('Mon 10:00-Mon 11:00', $this->times($other), 'andere Arbeiter bleiben unberuehrt');
     }
 
+    public function testRunningTimeStopsAtLunchByItself(): void
+    {
+        $id = $this->createJob(['startsAt' => '2026-09-28T11:00:00+02:00', 'minutes' => 120])['id'];
+        $this->at('2026-09-28 11:00');
+        $this->api('POST', "/api/jobs/$id/start", $this->worker);
+
+        $this->at('2026-09-28 12:05');
+        $mine = $this->api('GET', '/api/jobs/mine', $this->worker);
+        $job = array_column($mine, null, 'id')[$id];
+        self::assertFalse($job['running'], 'um 12:00 von selbst gestoppt');
+        self::assertSame(60, $job['actualMinutes']);
+
+        $detail = $this->api('GET', "/api/jobs/$id", $this->worker);
+        self::assertTrue($detail['timeEntries'][0]['autoClosed']);
+        self::assertNull($detail['runningUntil']);
+    }
+
     public function testViewerSeesEverythingButCannotChangeAnything(): void
     {
         $viewer = $this->user('werkstatt', '', '', UserRole::Viewer);
@@ -141,7 +158,8 @@ final class WorkProgressTest extends ApiTestCase
         $this->api('POST', '/api/work-requests', $viewer, ['neededAt' => '2026-09-29T07:30:00+02:00'], 403);
         $this->api('GET', '/api/reports/ist-zeit?from=2026-09-28&to=2026-10-04', $viewer, expected: 403);
 
-        $workers = array_column($this->api('GET', '/api/overview', $this->chef)['workers'], 'user');
-        self::assertNotContains('werkstatt', array_column($workers, 'username'), 'keine Spalte im Kalender');
+        $workers = array_column(array_column($this->api('GET', '/api/overview', $this->chef)['workers'], 'user'), 'id');
+        self::assertNotContains($viewer->getId(), $workers, 'keine Spalte im Kalender');
+        self::assertContains($this->worker->getId(), $workers);
     }
 }

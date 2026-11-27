@@ -4,12 +4,14 @@ import { jobsApi, planningApi, requestsApi } from '@/api'
 import { errorMessage } from '@/api/http'
 import type { FollowUp, Job, Overview } from '@/api/types'
 import AppIcon from '@/components/AppIcon.vue'
+import AssignRequestDialog from '@/components/AssignRequestDialog.vue'
 import FollowUpDialog from '@/components/FollowUpDialog.vue'
 import JobDialog from '@/components/JobDialog.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import PriorityChip from '@/components/PriorityChip.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import { useNow } from '@/composables/useNow'
+import { toast } from '@/composables/useToast'
 import { useAuthStore } from '@/stores/auth'
 import { isDone, priorityWeight } from '@/utils/domain'
 import {
@@ -17,6 +19,7 @@ import {
   describeMoment,
   describeShort,
   formatClock,
+  formatDuration,
   formatTime,
   startOfDay,
 } from '@/utils/time'
@@ -74,6 +77,8 @@ const dateLabel = computed(() =>
 
 const workers = computed(() => overview.value?.workers ?? [])
 const workerRefs = computed(() => workers.value.map((w) => w.user))
+/** frei ab je Mitarbeiter – Vorschlag fuer den Beginn eines neuen Auftrags */
+const availability = computed(() => Object.fromEntries(workers.value.map((w) => [w.user.id, w.availableFrom])))
 const runningCount = computed(() => workers.value.filter((w) => w.current).length)
 
 const elapsed = (since: string) =>
@@ -114,12 +119,43 @@ async function openJob(id: number): Promise<void> {
   }
 }
 
+/** Chef/Sekretaerin stoppen die laufende Zeit eines Mitarbeiters direkt hier. */
+const stopping = ref<number | null>(null)
+async function stopWorker(worker: Overview['workers'][number]): Promise<void> {
+  if (!worker.current || stopping.value !== null) return
+  stopping.value = worker.user.id
+  try {
+    const job = await jobsApi.pause(worker.current.jobId)
+    toast(`Zeit von ${worker.user.shortName} gestoppt. Bisher an „${job.title}“: ${formatDuration(job.actualSeconds)}.`, 'success')
+    await load()
+  } catch (e) {
+    toast(errorMessage(e), 'error')
+  } finally {
+    stopping.value = null
+  }
+}
+
+/** "… braucht Arbeit": zuerst ein To-do auswaehlen, sonst neuen Auftrag anlegen. */
+const assigning = ref<Overview['requests'][number] | null>(null)
+
 function assign(request: Overview['requests'][number]): void {
+  assigning.value = request
+}
+
+function createForRequest(): void {
+  const request = assigning.value
+  assigning.value = null
+  if (!request) return
   dialog.value = {
     job: null,
     defaults: { startsAt: new Date(request.neededAt), assigneeId: request.user.id },
     requestId: request.id,
   }
+}
+
+async function onAssigned(): Promise<void> {
+  assigning.value = null
+  await load()
 }
 
 async function closeAndReload(): Promise<void> {
@@ -190,6 +226,16 @@ async function onSaved(): Promise<void> {
               <span v-if="w.current" class="person__clock tabular">{{
                 elapsed(w.current.runningSince)
               }}</span>
+              <button
+                v-if="w.current"
+                class="btn btn--icon btn--small"
+                :disabled="stopping !== null"
+                :aria-label="`Zeit von ${w.user.fullName} stoppen`"
+                :title="`Zeit von ${w.user.fullName} stoppen`"
+                @click="stopWorker(w)"
+              >
+                <AppIcon name="pause" :size="14" />
+              </button>
               <span class="person__free">
                 <small>frei ab</small>
                 <b>{{ describeShort(new Date(w.availableFrom)) }}</b>
@@ -322,11 +368,19 @@ async function onSaved(): Promise<void> {
       </div>
     </div>
 
+    <AssignRequestDialog
+      v-if="assigning"
+      :request="assigning"
+      @close="assigning = null"
+      @assigned="onAssigned"
+      @create-new="createForRequest"
+    />
     <JobDialog
       v-if="dialog"
       :job="dialog.job"
       :defaults="dialog.defaults"
       :workers="workerRefs"
+      :availability="availability"
       @close="dialog = null"
       @saved="onSaved"
       @deleted="closeAndReload"

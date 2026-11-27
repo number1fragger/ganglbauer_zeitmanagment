@@ -25,7 +25,7 @@ final class TimeTrackingController extends AbstractApiController
     {
     }
 
-    /** Arbeit starten bzw. fortsetzen – nur der zugeteilte Arbeiter. */
+    /** Arbeit starten bzw. fortsetzen – der zugeteilte Arbeiter, oder Chef/Sekretaerin fuer ihn. */
     #[Route('/api/jobs/{id}/start', name: 'api_jobs_start', methods: ['POST'], requirements: ['id' => '\d+'])]
     #[IsGranted(JobVoter::WORK, 'job')]
     public function start(Job $job): JsonResponse

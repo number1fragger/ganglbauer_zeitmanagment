@@ -49,28 +49,23 @@ class TimeTracker
     ) {
     }
 
-    /** Arbeit starten bzw. fortsetzen. */
+    /**
+     * Arbeit starten bzw. fortsetzen. Die Zeit laeuft immer fuer den
+     * zustaendigen Arbeiter – Chef und Sekretaerin koennen sie fuer ihn starten.
+     */
     public function start(User $user, Job $job): Job
     {
         $this->em->wrapInTransaction(function () use ($user, $job): void {
-            $this->em->refresh($user, LockMode::PESSIMISTIC_WRITE);
             $this->em->refresh($job, LockMode::PESSIMISTIC_WRITE);
-            $now = $this->now();
-
             if ($job->isDone()) {
                 throw new WorkflowException('Diese Arbeit ist bereits abgeschlossen.');
             }
 
-            if (null === $job->getAssignee()) {
-                if (!$user->getRole()->worksInWorkshop()) {
-                    throw new WorkflowException('Diese Arbeit ist noch niemandem zugeteilt.');
-                }
-                $job->setAssignee($user);
-            } elseif (!$job->isAssignedTo($user)) {
-                throw new WorkflowException('Nur der zugeteilte Arbeiter kann diese Arbeit starten.');
-            }
+            $worker = $this->workerFor($user, $job);
+            $this->em->refresh($worker, LockMode::PESSIMISTIC_WRITE);
+            $now = $this->now();
 
-            foreach ($this->runningOf($user, $now) as $running) {
+            foreach ($this->runningOf($worker, $now) as $running) {
                 if ($running->getJob() === $job) {
                     return; // laeuft bereits – doppelter Klick
                 }
@@ -78,11 +73,33 @@ class TimeTracker
             }
 
             $this->rememberPlannedMinutes($job);
-            $this->em->persist(new TimeEntry($user, $job, $now));
+            $this->em->persist(new TimeEntry($worker, $job, $now));
             $job->markInProgress();
         });
 
         return $job;
+    }
+
+    /** Fuer wen laeuft die Zeit? Nicht zugeteilte Arbeit uebernimmt, wer sie startet. */
+    private function workerFor(User $user, Job $job): User
+    {
+        $assignee = $job->getAssignee();
+        if (null === $assignee) {
+            if (!$user->getRole()->worksInWorkshop()) {
+                throw new WorkflowException('Diese Arbeit ist noch niemandem zugeteilt. Bitte zuerst einen Arbeiter zuteilen.');
+            }
+            $job->setAssignee($user);
+
+            return $user;
+        }
+        if ($job->isAssignedTo($user)) {
+            return $user;
+        }
+        if ($user->getRole()->plans()) {
+            return $assignee;
+        }
+
+        throw new WorkflowException('Nur der zugeteilte Arbeiter kann diese Arbeit starten.');
     }
 
     /** Laufende Abschnitte dieser Arbeit beenden. Ohne laufenden Abschnitt: keine Aenderung. */
@@ -165,7 +182,8 @@ class TimeTracker
     }
 
     /**
-     * Laufende Arbeiten, deren Termin schon vorbei ist, bis zur naechsten
+     * Abschnitte, die von selbst enden (Mittagspause, abends), beenden und
+     * laufende Arbeiten, deren Termin schon vorbei ist, bis zur naechsten
      * Minute verlaengern; danach geplante Arbeiten rutschen nach
      * hinten. Aufgerufen beim Laden des Kalenders und per Cronjob.
      *
@@ -176,15 +194,21 @@ class TimeTracker
         $now = $this->now();
         $until = $this->nextStep($now);
         $extended = [];
+        $closed = false;
         foreach ($this->entries->findAllRunning() as $entry) {
+            // Mittagspause bzw. abends: die Zeit ist von selbst stehen geblieben.
+            if ($entry->closeIfStale($now)) {
+                $closed = true;
+                continue;
+            }
             $job = $entry->getJob();
             $end = $job->getEndsAt();
-            if (null !== $end && $now >= $end && !$entry->closeIfStale($now) && !\in_array($job, $extended, true)) {
+            if (null !== $end && $now >= $end && !\in_array($job, $extended, true)) {
                 $this->extend($job, $until);
                 $extended[] = $job;
             }
         }
-        if ([] !== $extended) {
+        if ($closed || [] !== $extended) {
             $this->em->flush();
         }
 

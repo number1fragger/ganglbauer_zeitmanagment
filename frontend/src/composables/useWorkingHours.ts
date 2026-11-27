@@ -4,6 +4,7 @@ import {
   durationMinutes,
   endFor,
   fitAroundBreaks,
+  nextWorkingStart,
   skipBreak,
   timeWarnings,
   type WorkingHoursConfig,
@@ -38,6 +39,11 @@ export function workEnd(startsAt: Date, minutes: number): Date {
 /** Beginn in der Mittagspause -> Pausenende (vor dem Laden: unveraendert). */
 export function workStart(moment: Date): Date {
   return workingHours.value ? skipBreak(workingHours.value, moment) : moment
+}
+
+/** Naechster Arbeitsbeginn ab moment (nach Feierabend: naechster Morgen). */
+export function nextWorkStart(moment: Date): Date {
+  return workingHours.value ? nextWorkingStart(workingHours.value, moment) : moment
 }
 
 /** Termin aus der Mittagspause heraushalten (wie das Backend beim Speichern). */

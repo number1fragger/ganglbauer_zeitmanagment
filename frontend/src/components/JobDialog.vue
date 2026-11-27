@@ -8,6 +8,7 @@ import { useJobActions } from '@/composables/useJobActions'
 import { toast, toastSaved, toastShifted } from '@/composables/useToast'
 import {
   fitToWork,
+  nextWorkStart,
   workDuration,
   workEnd,
   workingHours,
@@ -46,12 +47,18 @@ import StatusChip from './StatusChip.vue'
  *  - Dauer geaendert: das Ende wird ab dem Beginn neu berechnet.
  * Mittagspause, Feierabend und Wochenenden zaehlen dabei nicht (Regeln und
  * Zeiten wie im Backend, siehe utils/workTime.ts).
+ *
+ * Neuer Auftrag: Solange Beginn bzw. Dauer nicht selbst eingetragen sind,
+ * stellt sich das Zeitfenster von allein ein – Beginn in der Arbeitszeit,
+ * fruehestens wenn der gewaehlte Mitarbeiter frei ist, Dauer = geplante Stunden.
  */
 const props = defineProps<{
   job?: Job | null
   /** Vorbelegung beim Anlegen, z. B. aus einem Klick in den Kalender. */
   defaults?: { startsAt?: Date; assigneeId?: number | null }
   workers: UserRef[]
+  /** Mitarbeiter-ID -> frei ab (laut Kalender), fuer den Vorschlag beim Anlegen. */
+  availability?: Record<number, string>
 }>()
 
 const emit = defineEmits<{ close: []; saved: [job: Job]; deleted: [id: number]; changed: [] }>()
@@ -153,15 +160,16 @@ const calendarInfo = computed(() => {
   return parts.join(' · ')
 })
 
+/** Selbst eingetragen? Dann stellt sich nichts mehr von allein um. */
+const startTouched = ref(initialStart !== null)
+const durationTouched = ref(props.job != null)
+
 function toggleSchedule(on: boolean): void {
   form.scheduled = on
   if (on && !form.startsAt) {
-    const start = props.defaults?.startsAt ?? nextHalfHour()
-    form.startsAt = toLocalInput(start)
-    // Dauer: die geplanten Stunden, sonst der Standardblock
     const minutes = plannedMinutes.value ?? DEFAULT_SLOT_MINUTES
     form.durationHours = toHours(minutes)
-    form.endsAt = toLocalInput(workEnd(start, minutes))
+    applyStart(props.defaults?.startsAt ?? suggestedStart())
   }
 }
 
@@ -171,11 +179,40 @@ function nextHalfHour(): Date {
   return now
 }
 
+/** Vorschlag: ab der naechsten halben Stunde in der Arbeitszeit, fruehestens wenn der Zustaendige frei ist. */
+function suggestedStart(): Date {
+  const start = nextWorkStart(nextHalfHour())
+  const free = form.assigneeId !== null ? props.availability?.[form.assigneeId] : undefined
+  return free && new Date(free) > start ? nextWorkStart(new Date(free)) : start
+}
+
+/** Beginn setzen, Dauer behalten, Ende nachziehen. */
+function applyStart(start: Date): void {
+  const minutes = durationMinutes.value ?? DEFAULT_SLOT_MINUTES
+  form.startsAt = toLocalInput(start)
+  form.endsAt = toLocalInput(workEnd(start, minutes))
+}
+
+// Anderen Mitarbeiter gewaehlt: der Vorschlag richtet sich nach dessen freier Zeit.
+watch(
+  () => form.assigneeId,
+  () => {
+    if (!editing.value && form.scheduled && !startTouched.value) applyStart(suggestedStart())
+  },
+)
+
 const plannedMinutes = computed(() => {
   const hours = Number(form.plannedHours)
   return form.plannedHours !== '' && Number.isFinite(hours) && hours > 0
     ? Math.round(hours * 60)
     : null
+})
+
+// Geplante Stunden eingetragen: die Dauer im Kalender zieht mit, solange sie nicht selbst geaendert wurde.
+watch(plannedMinutes, (minutes) => {
+  if (!form.scheduled || durationTouched.value || !minutes || !form.startsAt) return
+  form.durationHours = toHours(minutes)
+  form.endsAt = toLocalInput(workEnd(new Date(form.startsAt), minutes))
 })
 
 const hoursSummary = computed(() => workingHours.value?.summary ?? '')
@@ -188,6 +225,7 @@ const durationMinutes = computed(() => {
 /** Beginn geaendert: die Dauer (Arbeitszeit) bleibt, das Ende rueckt nach. */
 function onStartChange(): void {
   if (!form.startsAt) return
+  startTouched.value = true
   const start = workStart(new Date(form.startsAt)) // nicht in der Mittagspause beginnen
   const minutes = durationMinutes.value ?? DEFAULT_SLOT_MINUTES
   form.startsAt = toLocalInput(start)
@@ -198,6 +236,7 @@ function onStartChange(): void {
 /** Ende geaendert: die Dauer wird neu berechnet. */
 function onEndChange(): void {
   if (!form.startsAt || !form.endsAt) return
+  durationTouched.value = true
   const start = new Date(form.startsAt)
   const typed = new Date(form.endsAt)
   if (typed <= start) return
@@ -209,6 +248,7 @@ function onEndChange(): void {
 /** Dauer geaendert: das Ende wird ab dem Beginn neu berechnet. */
 function onDurationChange(): void {
   if (!form.startsAt || durationMinutes.value === null) return
+  durationTouched.value = true
   form.endsAt = toLocalInput(workEnd(new Date(form.startsAt), durationMinutes.value))
 }
 

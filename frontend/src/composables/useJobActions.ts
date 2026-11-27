@@ -39,21 +39,25 @@ export function useJobActions(onChanged: (job?: Job) => unknown) {
     }
   }
 
+  /** Chef/Sekretaerin starten und stoppen auch fuer andere – dann den Namen nennen. */
+  const forWhom = (job: Job) =>
+    job.assignee && job.assignee.id !== auth.user?.id ? ` für ${job.assignee.shortName}` : ''
+
   const start = (job: Job) =>
     run(
       job,
       () => jobsApi.start(job.id),
       () =>
         job.status === 'in_arbeit'
-          ? `„${job.title}“ fortgesetzt.`
-          : `„${job.title}“ gestartet – die Zeit läuft.`,
+          ? `„${job.title}“${forWhom(job)} fortgesetzt.`
+          : `„${job.title}“ gestartet – die Zeit läuft${forWhom(job)}.`,
     )
 
   const pause = (job: Job) =>
     run(
       job,
       () => jobsApi.pause(job.id),
-      (result) => `Pausiert. Bisher gearbeitet: ${formatDuration(result.actualSeconds)}.`,
+      (result) => `Pausiert${forWhom(job)}. Bisher gearbeitet: ${formatDuration(result.actualSeconds)}.`,
     )
 
   async function complete(job: Job): Promise<void> {

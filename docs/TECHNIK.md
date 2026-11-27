@@ -16,8 +16,8 @@ Regeln, Berechnungen, API und Entwicklung im Detail. Die Anleitung für den Betr
 
 | Rolle       | Planung | Eigene Arbeiten | Zeit ändern | Als Lehrling einteilbar | Abwesenheiten | Auswertung | Benutzer |
 | ----------- | :-----: | :-------------: | :---------: | :---------------------: | :-----------: | :--------: | :------: |
-| Chef        |    ✓    |        ✓        |      ✓      |            –            |       ✓       |     ✓      | ✓ (inkl. löschen) |
-| Sekretärin  |    ✓    |        ✓        |      ✓      |            –            |       ✓       |     ✓      |    –     |
+| Chef        |    ✓    |        –        | ✓ (alle)    |            –            |       ✓       |     ✓      | ✓ (inkl. löschen) |
+| Sekretärin  |    ✓    |        –        | ✓ (alle)    |            –            |       ✓       |     ✓      |    –     |
 | Arbeiter    |    –    |        ✓        | ✓ (eigene)  |            –            |       –       |     –      |    –     |
 | Lehrling    |    –    |        ✓        | ✓ (eigene)  |            ✓            |       –       |     –      |    –     |
 | Übersicht   |    –    |        –        |      –      |            –            |       –       |     –      |    –     |
@@ -42,6 +42,18 @@ Regeln, Berechnungen, API und Entwicklung im Detail. Die Anleitung für den Betr
 
 Arbeiter starten, pausieren und schließen ihre eigenen Arbeiten ab; Planung (anlegen, verschieben,
 Umplanung anwenden, Abwesenheiten eintragen) bleibt Sekretärin und Chef vorbehalten.
+
+- **Zuteilen:** Zuständig sein können nur Arbeiter und Lehrlinge (`UserRole::worksInWorkshop()`,
+  geprüft in `Job::setAssignee`). Chef, Sekretärin und Übersicht haben keine Kalenderspalte, kein
+  „Meine Arbeiten“ und keine „Brauche Arbeit“-Anfragen. Bestehende Zuteilungen bleiben beim
+  Bearbeiten erhalten.
+- **Zeit für andere:** Chef und Sekretärin (`UserRole::plans()`) starten, pausieren und schließen
+  ab wie der Zuständige; der Arbeitsabschnitt gehört immer dem Zuständigen
+  (`TimeTracker::workerFor`), seine andere laufende Arbeit wird pausiert. Nicht zugeteilte Arbeit
+  kann die Planung nicht starten (409).
+- **„… braucht Arbeit“ zuteilen:** `AssignRequestDialog` plant ein To-do per
+  `PUT /api/jobs/{id}/schedule` (Beginn = gewünschter Zeitpunkt, `changeAssignee`) und erledigt die
+  Anfrage (`/fulfil`).
 
 - **Sekretärin** ist die frühere Rolle „Vorarbeiter“ – nur umbenannt, mit denselben Rechten. Die
   Migration `Version20261016090000` stellt bestehende Benutzer um (`vorarbeiter` → `sekretaerin`,
@@ -112,8 +124,15 @@ wird im Browser und im Benutzerkonto gespeichert.
 | Tag        | Arbeitszeit   | Mittagspause  |
 | ---------- | ------------- | ------------- |
 | Mo – Do    | 07:30 – 17:00 | 12:00 – 13:00 |
-| Fr         | 07:30 – 14:00 | 12:00 – 13:00 |
+| Fr         | 07:30 – 13:15 | keine         |
 | Sa, So     | arbeitsfrei   |               |
+
+Pausen gelten je Wochentag (4. Feld in `WorkingHours::BREAKS`, im API-Feld `breaks[].days`),
+Freitag hat keine. Eine laufende Zeiterfassung endet zu Beginn der nächsten Pause des Starttags
+von selbst (`TimeEntry::autoCloseAt`, sonst wie bisher 20:00); `Job.runningUntil` liefert den
+Zeitpunkt, damit die Live-Uhr im Frontend dort anhält. Geschlossen werden solche Abschnitte beim
+nächsten Laden von Kalender/Aufgaben/„Meine Arbeiten“ (`TimeTracker::extendOverruns`) bzw. per
+Cronjob.
 
 Die Zeiten stehen **nur** in `backend/src/Util/WorkingHours.php`. Das Frontend lädt sie nach der
 Anmeldung über `GET /api/working-hours` (Kalenderraster, Schattierung, Dauer-Berechnung) – es gibt
@@ -191,7 +210,7 @@ legt fest, ob sich Aufträge einer Person überschneiden dürfen.
   den Zuständigen und den Lehrling – beide sind mit jedem Auftrag, an dem sie beteiligt sind, belegt.
   Überschneidet ein neuer oder verschobener Auftrag einen anderen, rutscht der spätere nach hinten.
   Jeder Auftrag behält dabei seine Arbeitszeit; Mittagspause (12–13 Uhr), Feierabend, Freitag ab
-  14 Uhr und das Wochenende werden übersprungen, lange Aufträge laufen am nächsten Arbeitstag weiter.
+  13:15 Uhr und das Wochenende werden übersprungen, lange Aufträge laufen am nächsten Arbeitstag weiter.
   Wandert ein Auftrag mit Lehrling, werden auch die folgenden Aufträge des Lehrlings geprüft (Kaskade).
   Verschobene Aufträge weichen außerdem Abwesenheiten (Urlaub, Arzttermin, …) aller Beteiligten aus;
   nur wegen einer Abwesenheit wird aber nie verschoben – sie bleibt ein Hinweis.

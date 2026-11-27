@@ -90,8 +90,9 @@ export function roleOf(role: Role | undefined) {
 export const permissions: { key: string; label: string; roles: Role[] }[] = [
   { key: 'plan', label: 'Planung', roles: ['chef', 'sekretaerin'] },
   { key: 'view', label: 'Alle Kalender ansehen', roles: ['chef', 'sekretaerin', 'uebersicht'] },
-  { key: 'own', label: 'Eigene Arbeiten', roles: ['chef', 'sekretaerin', 'arbeiter', 'lehrling'] },
+  { key: 'own', label: 'Bekommt Arbeiten', roles: ['arbeiter', 'lehrling'] },
   { key: 'time', label: 'Zeit ändern', roles: ['chef', 'sekretaerin', 'arbeiter', 'lehrling'] },
+  { key: 'timeAll', label: 'Zeit für alle starten/stoppen', roles: ['chef', 'sekretaerin'] },
   { key: 'assist', label: 'Als Lehrling einteilbar', roles: ['lehrling'] },
   { key: 'absence', label: 'Abwesenheiten', roles: ['chef', 'sekretaerin'] },
   { key: 'report', label: 'Auswertung', roles: ['chef', 'sekretaerin'] },
@@ -107,9 +108,9 @@ export function canSeeAll(role: Role | undefined): boolean {
   return canPlan(role) || role === 'uebersicht'
 }
 
-/** Bekommt selbst Arbeiten und erfasst Zeit (wie WorksInWorkshop im Backend). */
+/** Bekommt selbst Arbeiten und erfasst Zeit (wie worksInWorkshop im Backend) – die Sekretärin plant nur. */
 export function worksInWorkshop(role: Role | undefined): boolean {
-  return role === 'sekretaerin' || role === 'arbeiter' || role === 'lehrling'
+  return role === 'arbeiter' || role === 'lehrling'
 }
 
 /** Nur Lehrlinge koennen einem Auftrag zusaetzlich zugeordnet werden (geprueft auch im Backend). */
@@ -157,10 +158,13 @@ export function isMovable(job: Job): boolean {
   return !isDone(job) && !job.running
 }
 
-/** Darf der Benutzer die Arbeit starten bzw. fortsetzen? Nur der Zuständige. */
+/**
+ * Darf der Benutzer die Arbeit starten bzw. fortsetzen? Der Zuständige –
+ * oder Chef/Sekretärin für ihn (die Zeit läuft dann für den Zuständigen).
+ */
 export function canStart(job: Job, user: User | null): boolean {
   if (!user || isDone(job) || job.running) return false
-  if (job.assignee) return job.assignee.id === user.id
+  if (job.assignee) return job.assignee.id === user.id || canPlan(user.role)
   return worksInWorkshop(user.role)
 }
 

@@ -16,7 +16,8 @@ export interface WorkingHoursConfig {
   timezone: string
   /** ISO-Wochentag "1" (Montag) bis "7" (Sonntag); null = arbeitsfrei */
   days: Record<string, { start: string; end: string } | null>
-  breaks: { start: string; end: string; label: string }[]
+  /** days: ISO-Wochentage, an denen die Pause gilt (fehlt = jeden Arbeitstag) */
+  breaks: { start: string; end: string; label: string; days?: number[] }[]
   summary: string
 }
 
@@ -48,13 +49,19 @@ function startOf(day: Date): Date {
   return new Date(day.getFullYear(), day.getMonth(), day.getDate())
 }
 
+/** Pausen, die an diesem Tag gelten (Freitag z. B. keine). */
+export function breaksOn(config: WorkingHoursConfig, day: Date): WorkingHoursConfig['breaks'] {
+  const weekday = Number(isoWeekday(day))
+  return config.breaks.filter((pause) => !pause.days || pause.days.includes(weekday))
+}
+
 /** Arbeitsfenster eines Tages ohne Pausen. */
 export function windowsOn(config: WorkingHoursConfig, day: Date): Window[] {
   const hours = config.days[isoWeekday(day)]
   if (!hours) return []
 
   let windows: Window[] = [[at(day, hours.start), at(day, hours.end)]]
-  for (const pause of config.breaks) {
+  for (const pause of breaksOn(config, day)) {
     const from = at(day, pause.start)
     const to = at(day, pause.end)
     windows = windows.flatMap(([start, end]): Window[] => {
@@ -66,6 +73,21 @@ export function windowsOn(config: WorkingHoursConfig, day: Date): Window[] {
     })
   }
   return windows
+}
+
+/**
+ * Naechster moeglicher Arbeitsbeginn ab moment: liegt er in der Arbeitszeit,
+ * bleibt er; sonst der Beginn des naechsten Arbeitsfensters (nach der Pause,
+ * am naechsten Morgen, nach dem Wochenende).
+ */
+export function nextWorkingStart(config: WorkingHoursConfig, moment: Date): Date {
+  let day = startOf(moment)
+  for (let i = 0; i < 14; i++, day = nextDay(day)) {
+    for (const [start, end] of windowsOn(config, day)) {
+      if (moment < end) return moment > start ? moment : start
+    }
+  }
+  return moment
 }
 
 export function isWorkingStart(config: WorkingHoursConfig, moment: Date): boolean {
@@ -94,7 +116,7 @@ export function workingMinutesBetween(config: WorkingHoursConfig, from: Date, to
  */
 export function breakAt(config: WorkingHoursConfig, moment: Date, asEnd = false): Window | null {
   if (!config.days[isoWeekday(moment)]) return null
-  for (const pause of config.breaks) {
+  for (const pause of breaksOn(config, moment)) {
     const from = at(moment, pause.start)
     const to = at(moment, pause.end)
     const inside = asEnd ? moment > from && moment <= to : moment >= from && moment < to
@@ -160,7 +182,7 @@ function describeOutside(config: WorkingHoursConfig, moment: Date, asStart: bool
   const weekday = WEEKDAYS[moment.getDay()]
   if (!hours) return `an einem arbeitsfreien Tag (${weekday})`
 
-  for (const pause of config.breaks) {
+  for (const pause of breaksOn(config, moment)) {
     const from = at(moment, pause.start)
     const to = at(moment, pause.end)
     const inside = asStart ? moment >= from && moment < to : moment > from && moment <= to
@@ -204,7 +226,7 @@ export function blockedRanges(
   const start = hourOf(hours.start)
   const end = hourOf(hours.end)
   if (start > fromHour) result.push({ from: fromHour, to: Math.min(start, toHour), label: '' })
-  for (const pause of config.breaks) {
+  for (const pause of breaksOn(config, day)) {
     const from = Math.max(hourOf(pause.start), fromHour)
     const to = Math.min(hourOf(pause.end), toHour)
     if (to > from && from < end) result.push({ from, to, label: pause.label })

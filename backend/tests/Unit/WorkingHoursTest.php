@@ -6,15 +6,15 @@ use App\Util\WorkingHours;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Regulaere Arbeitszeiten: Mo–Do 07:30–17:00, Fr 07:30–14:00,
- * Mittagspause 12:00–13:00. 2026-09-28 ist ein Montag.
+ * Regulaere Arbeitszeiten: Mo–Do 07:30–17:00 mit Mittagspause 12:00–13:00,
+ * Fr 07:30–13:15 ohne Pause. 2026-09-28 ist ein Montag.
  */
 final class WorkingHoursTest extends TestCase
 {
     public function testWindowsExcludeTheLunchBreak(): void
     {
         self::assertSame([['07:30', '12:00'], ['13:00', '17:00']], $this->windows('2026-09-28'));
-        self::assertSame([['07:30', '12:00'], ['13:00', '14:00']], $this->windows('2026-10-02'), 'Freitag bis 14:00');
+        self::assertSame([['07:30', '13:15']], $this->windows('2026-10-02'), 'Freitag bis 13:15 ohne Pause');
         self::assertSame([], $this->windows('2026-10-03'), 'Samstag arbeitsfrei');
         self::assertSame([], $this->windows('2026-10-04'), 'Sonntag arbeitsfrei');
     }
@@ -35,8 +35,8 @@ final class WorkingHoursTest extends TestCase
     {
         // Mo 15:00 + 4 h: Mo 15–17, Di 07:30–09:30.
         self::assertSame('2026-09-29 09:30', $this->end('2026-09-28 15:00', 240));
-        // Fr 13:00 + 3 h: Fr 13–14, Mo 07:30–09:30 – das Wochenende zaehlt nicht.
-        self::assertSame('2026-10-05 09:30', $this->end('2026-10-02 13:00', 180));
+        // Fr 13:00 + 3 h: Fr 13:00–13:15, Mo 07:30–10:15 – das Wochenende zaehlt nicht.
+        self::assertSame('2026-10-05 10:15', $this->end('2026-10-02 13:00', 180));
     }
 
     public function testStartOutsideWorkingTimeCountsClockTime(): void
@@ -53,7 +53,7 @@ final class WorkingHoursTest extends TestCase
 
         self::assertSame(120, $duration('2026-09-28 11:00', '2026-09-28 14:00'), 'Mittagspause zaehlt nicht');
         self::assertSame(240, $duration('2026-09-28 15:00', '2026-09-29 09:30'), 'Nacht zaehlt nicht');
-        self::assertSame(180, $duration('2026-10-02 13:00', '2026-10-05 09:30'), 'Wochenende zaehlt nicht');
+        self::assertSame(180, $duration('2026-10-02 13:00', '2026-10-05 10:15'), 'Wochenende zaehlt nicht');
     }
 
     public function testDurationAndEndAreConsistent(): void
@@ -76,7 +76,7 @@ final class WorkingHoursTest extends TestCase
         self::assertStringContainsString('Mittagspause', $this->warnings('2026-09-28 12:15', '2026-09-28 13:30')[0]);
         self::assertStringContainsString('Ende in der Mittagspause', $this->warnings('2026-09-28 11:00', '2026-09-28 12:30')[0]);
         self::assertStringContainsString('Ende in der Mittagspause', $this->warnings('2026-09-28 11:00', '2026-09-28 13:00')[0]);
-        self::assertStringContainsString('außerhalb der Arbeitszeit (Freitag: 07:30–14:00', $this->warnings('2026-10-02 13:00', '2026-10-02 15:00')[0]);
+        self::assertStringContainsString('außerhalb der Arbeitszeit (Freitag: 07:30–13:15', $this->warnings('2026-10-02 13:00', '2026-10-02 15:00')[0]);
         self::assertStringContainsString('arbeitsfreien Tag (Samstag)', $this->warnings('2026-10-03 08:00', '2026-10-03 09:00')[0]);
         self::assertCount(2, $this->warnings('2026-09-28 06:00', '2026-09-28 18:00'));
     }
@@ -91,6 +91,18 @@ final class WorkingHoursTest extends TestCase
         self::assertSame(120, WorkingHours::durationMinutes($at('12:30'), $at('15:00')));
         self::assertSame('15:00', WorkingHours::endFor($at('12:00'), 120)->format('H:i'));
         self::assertSame('14:00', WorkingHours::endFor($at('11:00'), 120)->format('H:i'));
+    }
+
+    /** Freitag wird ohne Pause durchgearbeitet. */
+    public function testFridayHasNoLunchBreak(): void
+    {
+        $friday = static fn (string $time): \DateTimeImmutable => new \DateTimeImmutable('2026-10-02 '.$time);
+
+        self::assertNull(WorkingHours::breakAt($friday('12:30')));
+        self::assertSame('13:00', WorkingHours::endFor($friday('11:00'), 120)->format('H:i'));
+        self::assertSame([], WorkingHours::warnings($friday('11:00'), $friday('12:30')));
+        self::assertSame([], WorkingHours::breaksOn($friday('08:00')));
+        self::assertCount(1, WorkingHours::breaksOn(new \DateTimeImmutable('2026-10-01 08:00')), 'Donnerstag mit Pause');
     }
 
     public function testFitAroundBreaks(): void
@@ -115,10 +127,10 @@ final class WorkingHoursTest extends TestCase
         $config = WorkingHours::toArray();
 
         self::assertSame(['start' => '07:30', 'end' => '17:00'], $config['days']['1']);
-        self::assertSame(['start' => '07:30', 'end' => '14:00'], $config['days']['5']);
+        self::assertSame(['start' => '07:30', 'end' => '13:15'], $config['days']['5']);
         self::assertNull($config['days']['6']);
-        self::assertSame([['start' => '12:00', 'end' => '13:00', 'label' => 'Mittagspause']], $config['breaks']);
-        self::assertSame('Mo–Do 07:30–17:00, Fr 07:30–14:00, Mittagspause 12:00–13:00', $config['summary']);
+        self::assertSame([['start' => '12:00', 'end' => '13:00', 'label' => 'Mittagspause', 'days' => [1, 2, 3, 4]]], $config['breaks']);
+        self::assertSame('Mo–Do 07:30–17:00, Fr 07:30–13:15, Mittagspause 12:00–13:00 (Mo–Do)', $config['summary']);
     }
 
     /** @return list<array{0: string, 1: string}> */

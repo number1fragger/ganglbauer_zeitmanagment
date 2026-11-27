@@ -65,6 +65,8 @@ export interface Job {
   running: boolean
   paused: boolean
   runningSince: string | null
+  /** Hier stoppt die laufende Zeit von selbst (Mittagspause bzw. abends). */
+  runningUntil: string | null
   firstStartedAt: string | null
   entryCount: number
   workedDays: number

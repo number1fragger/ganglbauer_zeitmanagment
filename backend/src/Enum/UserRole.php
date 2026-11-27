@@ -43,10 +43,19 @@ enum UserRole: string
         };
     }
 
-    /** Sekretaerin, Arbeiter und Lehrling bekommen selbst Arbeiten zugeteilt und haben eine Spalte im Kalender. */
+    /**
+     * Arbeiter und Lehrling bekommen Arbeiten zugeteilt, haben eine Spalte im
+     * Kalender und koennen Arbeit anfordern. Die Sekretaerin plant nur.
+     */
     public function worksInWorkshop(): bool
     {
-        return \in_array($this, [self::Secretary, self::Worker, self::Apprentice], true);
+        return \in_array($this, [self::Worker, self::Apprentice], true);
+    }
+
+    /** Chef und Sekretaerin planen – und starten/stoppen die Zeit fuer jeden Mitarbeiter. */
+    public function plans(): bool
+    {
+        return \in_array($this, [self::Chef, self::Secretary], true);
     }
 
     /** Nur Lehrlinge koennen einem Auftrag zusaetzlich als Unterstuetzung zugeordnet werden. */

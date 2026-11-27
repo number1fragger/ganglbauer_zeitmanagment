@@ -203,8 +203,11 @@ final class WorkflowApiTest extends ApiTestCase
 
         $this->api('POST', "/api/jobs/$id/start", $this->otherWorker, expected: 403);
         $this->api('POST', "/api/jobs/$id/complete", $this->otherWorker, expected: 403);
-        $this->api('POST', "/api/jobs/$id/start", $this->chef, expected: 409);
         $this->api('POST', '/api/jobs', $this->worker, ['title' => 'x'], 403);
+
+        // Nicht zugeteilt: der Chef kann nicht fuer "niemanden" starten.
+        $open = $this->createJob(['assigneeId' => null])['id'];
+        $this->api('POST', "/api/jobs/$open/start", $this->chef, expected: 409);
     }
 
     /** 10 + 11: Frueher fertig – Folgearbeiten ruecken nach Bestaetigung nach vorne. */

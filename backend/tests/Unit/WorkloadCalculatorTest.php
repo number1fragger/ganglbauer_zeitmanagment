@@ -43,8 +43,8 @@ final class WorkloadCalculatorTest extends TestCase
 
     public function testFridayEndsEarly(): void
     {
-        // Freitag 13:30 + 1 h: halbe Stunde bis 14:00, der Rest am Montag.
-        $result = $this->calculate(60, '2026-01-09 13:30:00');
+        // Freitag 12:45 + 1 h: halbe Stunde bis 13:15, der Rest am Montag.
+        $result = $this->calculate(60, '2026-01-09 12:45:00');
 
         self::assertSame('2026-01-12 08:00', $result->format('Y-m-d H:i'));
     }

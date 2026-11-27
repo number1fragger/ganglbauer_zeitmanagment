@@ -55,25 +55,25 @@ final class ScheduleSolverTest extends TestCase
 
     public function testFridayAfternoonJobContinuesOnMonday(): void
     {
-        // Die feste Arbeit geht bis Fr 13:00; die 2-h-Arbeit weicht aus: Fr 13:00-14:00 + Mo 07:30-08:30.
+        // Die feste Arbeit geht bis Fr 13:00; die 2-h-Arbeit weicht aus: Fr 13:00-13:15 + Mo 07:30-09:15.
         $plan = (new ScheduleSolver())->solve([
             $this->b(0, '2026-10-02 09:00', '2026-10-02 11:00'),
             $this->b(9, '2026-10-02 08:00', '2026-10-02 13:00', [self::W], true),
         ], [], 0);
 
         self::assertTrue($plan->editedMoved);
-        self::assertSame('Fri 13:00-Mon 08:30', $this->times($plan, 0));
+        self::assertSame('Fri 13:00-Mon 09:15', $this->times($plan, 0));
     }
 
     public function testFollowingJobStartingLateOnFridayContinuesOnMonday(): void
     {
-        // Neu bis Fr 13:30; das folgende (1 h) hat bis 14:00 nur 30 min, der Rest ist am Montag.
+        // Neu bis Fr 12:30; das folgende (1 h) hat bis 13:15 nur 45 min, der Rest ist am Montag.
         $plan = (new ScheduleSolver())->solve([
-            $this->b(0, '2026-10-02 12:30', '2026-10-02 13:30'),
-            $this->b(1, '2026-10-02 13:00', '2026-10-02 14:00'),
+            $this->b(0, '2026-10-02 11:30', '2026-10-02 12:30'),
+            $this->b(1, '2026-10-02 12:00', '2026-10-02 13:00'),
         ], [], 0);
 
-        self::assertSame('Fri 13:30-Mon 08:00', $this->times($plan, 1));
+        self::assertSame('Fri 12:30-Mon 07:45', $this->times($plan, 1));
     }
 
     public function testWeekendIsSkipped(): void

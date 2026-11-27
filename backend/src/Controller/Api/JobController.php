@@ -91,7 +91,7 @@ final class JobController extends AbstractApiController
             $assignee = $this->currentUser();
         } elseif ($request->query->has('assignee') && '' !== $request->query->getString('assignee')) {
             $assignee = $this->users->find($request->query->getInt('assignee'))
-                ?? throw new BadRequestHttpException('Diesen Arbeiter gibt es nicht.');
+                ?? throw new BadRequestHttpException( 'Diesen Arbeiter gibt es nicht.');
         }
 
         $priority = Priority::tryFrom($request->query->getString('priority'));
@@ -133,8 +133,16 @@ final class JobController extends AbstractApiController
         $startsAt = $this->parseDate($request->query->getString('startsAt'), 'startsAt')
             ?? throw new BadRequestHttpException('Bitte den Beginn angeben.');
         $endsAt = $this->parseDate($request->query->getString('endsAt'), 'endsAt');
-        $duration = $request->query->has('durationMinutes') ? $request->query->getInt('durationMinutes') : null;
-        $planned = $request->query->has('plannedMinutes') ? $request->query->getInt('plannedMinutes') : null;
+        if ($request->query->has('durationMinutes')) {
+            $duration = $request->query->getInt('durationMinutes');
+        } else {
+            $duration = null;
+        }
+        if (!$request->query->has('plannedMinutes')) {
+            $planned = null;
+        } else {
+            $planned = $request->query->getInt('plannedMinutes');
+        }
 
         $endsAt = $this->resolveEnd($startsAt, $endsAt, $duration, $planned);
         if ($endsAt <= $startsAt) {
@@ -152,9 +160,15 @@ final class JobController extends AbstractApiController
         $apprentice = $person('apprenticeId');
 
         // Bei ausgeschaltetem parallelem Einplanen wird verschoben statt gewarnt.
-        $plan = (null !== $assignee || null !== $apprentice) && !$this->settings->allowsParallel()
-            ? $this->shifter->planFor($startsAt, $endsAt, $assignee, $apprentice, null !== $jobId ? $this->jobs->find($jobId) : null)
-            : null;
+        if (null !== $jobId) {
+            $plan = (null !== $assignee || null !== $apprentice) && !$this->settings->allowsParallel()
+                ? $this->shifter->planFor($startsAt, $endsAt, $assignee, $apprentice, $this->jobs->find($jobId))
+                : null;
+        } else {
+            $plan = (null !== $assignee || null !== $apprentice) && !$this->settings->allowsParallel()
+                ? $this->shifter->planFor($startsAt, $endsAt, $assignee, $apprentice, null)
+                : null;
+        }
         $finalStart = $plan?->startsAt ?? $startsAt;
         $finalEnd = $plan?->endsAt ?? $endsAt;
 

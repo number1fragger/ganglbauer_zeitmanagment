@@ -88,6 +88,13 @@ class Notification
         return $this->job?->getId();
     }
 
+    /** Kunde des Auftrags (aktuell) – ein Titel wie "Explorer" allein sagt nicht, welcher. */
+    #[Groups(['notification:read'])]
+    public function getCustomer(): ?string
+    {
+        return $this->job?->getCustomer();
+    }
+
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;

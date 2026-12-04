@@ -43,6 +43,38 @@ class TimeEntryRepository extends ServiceEntityRepository
         return $qb->getQuery()->getResult();
     }
 
+    /**
+     * Von selbst beendete Abschnitte seit $since (Kandidaten fuer das
+     * Weiterlaufen nach der Mittagspause).
+     *
+     * @return list<TimeEntry>
+     */
+    public function findAutoClosedSince(\DateTimeImmutable $since): array
+    {
+        return $this->createQueryBuilder('e')
+            ->addSelect('j')
+            ->join('e.job', 'j')
+            ->andWhere('e.autoClosed = true')
+            ->andWhere('e.endedAt >= :since')
+            ->setParameter('since', $since)
+            ->getQuery()
+            ->getResult();
+    }
+
+    /** Hat die Person seit $since irgendeinen Abschnitt begonnen (egal bei welcher Arbeit)? */
+    public function hasStartedSince(User $user, \DateTimeImmutable $since): bool
+    {
+        return null !== $this->createQueryBuilder('e')
+            ->select('e.id')
+            ->andWhere('e.user = :user')
+            ->andWhere('e.startedAt >= :since')
+            ->setParameter('user', $user)
+            ->setParameter('since', $since)
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getOneOrNullResult();
+    }
+
     /** @return list<TimeEntry> */
     public function findRunningForJob(Job $job): array
     {

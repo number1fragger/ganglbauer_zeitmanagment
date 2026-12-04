@@ -4,6 +4,7 @@ namespace App\Controller\Api;
 
 use App\Repository\NotificationRepository;
 use App\Service\Notifier;
+use App\Service\TimeTracker;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -22,8 +23,11 @@ final class NotificationController extends AbstractApiController
 
     /** Die neuesten Meldungen; prueft vorher laufende Arbeiten auf Zeitueberschreitung. */
     #[Route('', name: 'api_notifications', methods: ['GET'])]
-    public function list(Notifier $notifier): JsonResponse
+    public function list(Notifier $notifier, TimeTracker $tracker): JsonResponse
     {
+        // Wird von allen Geraeten alle 30 s abgefragt: Mittagspause fortsetzen,
+        // ueberzogene Termine nachziehen, Zeitueberschreitungen melden.
+        $tracker->extendOverruns();
         $notifier->checkOverruns();
 
         return $this->serialized($this->notifications->findLatestFor($this->currentUser()), ['notification:read']);

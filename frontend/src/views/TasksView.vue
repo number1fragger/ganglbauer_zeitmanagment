@@ -349,6 +349,8 @@ const filtered = computed(
             @open="openJob"
             @start="actions.start"
             @pause="actions.pause"
+            @keep-paused="actions.keepPaused"
+            @to-todo="actions.toTodo"
             @complete="actions.complete"
           />
           <p v-if="!loading && column.jobs.length === 0" class="column__empty">

@@ -41,6 +41,14 @@ final class TimeTrackingController extends AbstractApiController
         return $this->serialized($this->tracker->pause($job, $this->currentUser()), JobController::GROUPS);
     }
 
+    /** Pausierte Arbeit zurueck in die To-do-Liste – eingeplant wird spaeter nur der Rest. */
+    #[Route('/api/jobs/{id}/todo', name: 'api_jobs_to_todo', methods: ['POST'], requirements: ['id' => '\d+'])]
+    #[IsGranted(JobVoter::WORK, 'job')]
+    public function toTodo(Job $job): JsonResponse
+    {
+        return $this->serialized($this->tracker->toTodo($job, $this->currentUser()), JobController::GROUPS);
+    }
+
     /** F4 – Arbeit abschliessen (beendet auch den laufenden Abschnitt). */
     #[Route('/api/jobs/{id}/complete', name: 'api_jobs_complete', methods: ['POST'], requirements: ['id' => '\d+'])]
     #[IsGranted(JobVoter::WORK, 'job')]

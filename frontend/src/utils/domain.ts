@@ -185,6 +185,21 @@ export function canPause(job: Job, user: User | null): boolean {
   return involves(job, user) ? isRunningFor(job, user) : canPlan(user.role) && job.running
 }
 
+/** Läuft die eigene Zeit (bzw. für die Planung irgendeine) nach der Mittagspause von selbst weiter? */
+export function resumesFor(job: Job, user: User | null): boolean {
+  if (!user || !job.resumesAt) return false
+  return involves(job, user) ? (job.resumingUserIds ?? []).includes(user.id) : canPlan(user.role)
+}
+
+/**
+ * Zurück in die To-do-Liste: eine begonnene, pausierte Arbeit (Zuständige,
+ * zweite Person) – die Planung jede eingeplante, nicht laufende Arbeit.
+ */
+export function canSendToTodo(job: Job, user: User | null): boolean {
+  if (!user || isDone(job) || !job.scheduled || job.running) return false
+  return canPlan(user.role) || (involves(job, user) && job.started)
+}
+
 /** Starten/Pausieren/Abschließen anbieten: eingeteilte Personen, Planung, freie Aufgaben. */
 export function canWorkOn(job: Job, user: User | null): boolean {
   if (!user) return false

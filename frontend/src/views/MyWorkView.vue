@@ -14,7 +14,7 @@ import { useNow } from '@/composables/useNow'
 import { toast } from '@/composables/useToast'
 import { useAuthStore } from '@/stores/auth'
 import { describeFreeTime, workingHours } from '@/composables/useWorkingHours'
-import { isDone, isRunningFor, plannedMinutesOf, priorityWeight } from '@/utils/domain'
+import { isDone, isRunningFor, plannedMinutesOf, priorityWeight, resumesFor } from '@/utils/domain'
 import { windowsOn } from '@/utils/workTime'
 import {
   addDays,
@@ -77,6 +77,11 @@ const tomorrow = computed(() => addDays(today.value, 1))
 
 /** Arbeit, an der gerade die eigene Zeit laeuft (auch als zweite Person). */
 const running = computed(() => jobs.value.find((job) => isRunningFor(job, auth.user)) ?? null)
+
+/** In der Mittagspause gestoppt – laeuft nach der Pause von selbst weiter. */
+const resuming = computed(() =>
+  running.value ? null : (jobs.value.find((job) => resumesFor(job, auth.user)) ?? null),
+)
 
 const byImportance = (a: Job, b: Job) =>
   (a.startsAt ?? '9999').localeCompare(b.startsAt ?? '9999') ||
@@ -361,6 +366,25 @@ const withdraw = () =>
             </button>
           </div>
         </section>
+        <section v-else-if="resuming" class="idle idle--lunch" aria-live="polite">
+          <AppIcon name="timer" :size="20" />
+          <p>
+            <strong
+              >Mittagspause – „{{ resuming.title }}“ läuft um
+              {{ formatTime(new Date(resuming.resumesAt!)) }} von selbst weiter.</strong
+            >
+            <span class="muted"
+              >Wenn du danach nicht weitermachst, tippe auf „Pausiert lassen“.</span
+            >
+          </p>
+          <button
+            class="btn btn--outline btn--small"
+            :disabled="actions.busyId.value !== null"
+            @click="actions.keepPaused(resuming)"
+          >
+            <AppIcon name="pause" :size="12" /> Pausiert lassen
+          </button>
+        </section>
         <section v-else-if="!loading" class="idle">
           <AppIcon name="timer" :size="20" />
           <p>
@@ -430,6 +454,8 @@ const withdraw = () =>
                 @open="dialog = $event"
                 @start="actions.start"
                 @pause="actions.pause"
+                @keep-paused="actions.keepPaused"
+                @to-todo="actions.toTodo"
                 @complete="actions.complete"
               />
             </div>
@@ -658,6 +684,16 @@ const withdraw = () =>
 
 .idle strong {
   color: var(--text);
+}
+
+.idle--lunch {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+  background: var(--primary-soft);
+}
+
+.idle--lunch p {
+  flex: 1;
 }
 
 .group__head {

@@ -137,7 +137,9 @@ als Hinweis und, wenn erlaubt, als Mitteilung am Gerät; beim Öffnen gelten all
   geplant (geplante Stunden, sonst Termin-Dauer). Geprüft bei jeder Abfrage der Meldungen, einmal
   pro Auftrag, an alle aktiven Chefs und Sekretärinnen und die eingeteilten Personen.
 
-Das Anzeige-Konto „Übersicht“ hat keine Glocke.
+Jede Meldung liefert den aktuellen Kunden des Auftrags (`customer`); die Glocke zeigt ihn als
+Etikett über dem Text, Hinweis und Gerät-Mitteilung stellen ihn voran. Das Anzeige-Konto
+„Übersicht“ hat keine Glocke.
 
 ## Arbeitszeiten
 
@@ -148,7 +150,14 @@ Das Anzeige-Konto „Übersicht“ hat keine Glocke.
 | Sa, So     | arbeitsfrei   |               |
 
 Pausen gelten je Wochentag (4. Feld in `WorkingHours::BREAKS`, im API-Feld `breaks[].days`),
-Freitag hat keine. Eine laufende Zeiterfassung endet zu Beginn der nächsten Pause des Starttags
+Freitag hat keine. Nach der Mittagspause läuft eine dort gestoppte Zeit von selbst weiter
+(`TimeTracker::resumeAfterBreaks`, aufgerufen von `extendOverruns` – also bei jedem Laden von
+Kalender, Aufgaben, „Meine Arbeiten“ und bei der Meldungs-Abfrage alle 30 s): Für jeden heute zu
+Pausenbeginn von selbst beendeten Abschnitt (`TimeEntry::breakToResumeAfter`) beginnt ein neuer zum
+Pausenende – nicht, wenn die Person seitdem etwas begonnen hat, die Arbeit abgeschlossen ist, schon
+Feierabend ist oder sie selbst pausiert hat (`TimeEntry::keepPaused`, auch über „Pausiert lassen“
+= `POST /pause` während der Pause). `Job.resumesAt`/`resumingUserIds` zeigen das im Frontend an.
+Eine laufende Zeiterfassung endet zu Beginn der nächsten Pause des Starttags
 von selbst, sonst am Feierabend des Starttags (Mo–Do 17:00, Fr 13:15; `TimeEntry::autoCloseAt`).
 Auch wer später stoppt, bekommt nur bis dorthin Zeit, und der Termin wächst beim Überziehen höchstens
 bis dorthin mit (`TimeTracker::extendToEnd`, `extendOverruns`). Nach Feierabend und am Wochenende
@@ -413,7 +422,8 @@ JWT-Schlüssel selbst unter `backend/var/jwt-test/`.
 | POST        | `/api/jobs`, PUT/DELETE `/api/jobs/{id}`  | Sekretärin+    | Arbeiten anlegen/planen (nur Titel Pflicht) |
 | PUT/DELETE  | `/api/jobs/{id}/schedule`                 | Sekretärin+    | Einplanen/verschieben bzw. aus dem Kalender nehmen |
 | POST        | `/api/jobs/{id}/start`                    | Eingeteilte²    | Starten bzw. Fortsetzen (freie To-dos: jeder Arbeiter) |
-| POST        | `/api/jobs/{id}/pause`                    | Eingeteilte²    | Pausieren (eigener Abschnitt; Planung: alle) |
+| POST        | `/api/jobs/{id}/pause`                    | Eingeteilte²    | Pausieren (eigener Abschnitt; Planung: alle); in der Mittagspause: nicht von selbst weiterlaufen |
+| POST        | `/api/jobs/{id}/todo`                     | Eingeteilte²    | Begonnene, pausierte Arbeit zurück in die To-do-Liste (Planung: jede nicht laufende) |
 | POST        | `/api/jobs/{id}/complete`, `/reopen`      | Eingeteilte²    | Abschließen bzw. wieder öffnen         |
 | GET/POST    | `/api/jobs/{id}/follow-up`                | Eingeteilte² / Sekretärin+ | Umplanungsvorschlag ansehen / anwenden |
 | POST        | `/api/time/stop`                          | alle            | Eigene laufende Zeiterfassung stoppen  |

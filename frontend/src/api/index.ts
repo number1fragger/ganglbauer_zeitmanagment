@@ -87,6 +87,8 @@ export const jobsApi = {
   unschedule: (id: number) => http.delete<Job>(`/api/jobs/${id}/schedule`),
   start: (id: number) => http.post<Job>(`/api/jobs/${id}/start`),
   pause: (id: number) => http.post<Job>(`/api/jobs/${id}/pause`),
+  /** Pausierte Arbeit zurueck in die To-do-Liste – spaeter wird nur der Rest eingeplant. */
+  toTodo: (id: number) => http.post<Job>(`/api/jobs/${id}/todo`),
   complete: (id: number) => http.post<Job>(`/api/jobs/${id}/complete`),
   reopen: (id: number) => http.post<Job>(`/api/jobs/${id}/reopen`),
   stopTimer: () => http.post<Job | undefined>('/api/time/stop'),

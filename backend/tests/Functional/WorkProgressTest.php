@@ -129,6 +129,87 @@ final class WorkProgressTest extends ApiTestCase
         $detail = $this->api('GET', "/api/jobs/$id", $this->worker);
         self::assertTrue($detail['timeEntries'][0]['autoClosed']);
         self::assertNull($detail['runningUntil']);
+        self::assertSame('2026-09-28T13:00:00+02:00', $detail['resumesAt'], 'laeuft um 13:00 weiter');
+        self::assertSame([$this->worker->getId()], $detail['resumingUserIds']);
+
+        // Um 13:00 laeuft die Zeit von selbst weiter – ab 13:00, auch wenn erst spaeter jemand nachsieht.
+        $this->at('2026-09-28 13:02');
+        $this->api('GET', '/api/notifications', $this->worker); // die Glocke fragt alle 30 s – das genuegt
+        $job = $this->api('GET', "/api/jobs/$id", $this->worker);
+        self::assertTrue($job['running']);
+        self::assertSame('2026-09-28T13:00:00+02:00', $job['runningSince']);
+        self::assertNull($job['resumesAt']);
+
+        // Nur einmal: weitere Abfragen legen keinen zweiten Abschnitt an.
+        $this->api('GET', '/api/jobs/mine', $this->worker);
+        self::assertSame(2, $this->reload($id)->getEntryCount());
+    }
+
+    public function testPausedDuringLunchStaysPaused(): void
+    {
+        $id = $this->createJob(['startsAt' => '2026-09-28T11:00:00+02:00', 'minutes' => 180])['id'];
+        $this->at('2026-09-28 11:00');
+        $this->api('POST', "/api/jobs/$id/start", $this->worker);
+
+        // In der Pause selbst auf "Pausieren": nach der Pause nicht weiterlaufen.
+        $this->at('2026-09-28 12:20');
+        $paused = $this->api('POST', "/api/jobs/$id/pause", $this->worker);
+        self::assertNull($paused['resumesAt']);
+        self::assertSame(60, $paused['actualMinutes']);
+
+        $this->at('2026-09-28 13:30');
+        self::assertFalse(array_column($this->api('GET', '/api/jobs/mine', $this->worker), null, 'id')[$id]['running']);
+    }
+
+    public function testOtherWorkAfterLunchIsNotOverridden(): void
+    {
+        $a = $this->createJob(['title' => 'A', 'startsAt' => '2026-09-28T11:00:00+02:00', 'minutes' => 180])['id'];
+        $b = $this->createJob(['title' => 'B', 'startsAt' => '2026-09-28T13:00:00+02:00', 'minutes' => 60])['id'];
+        $this->at('2026-09-28 11:00');
+        $this->api('POST', "/api/jobs/$a/start", $this->worker);
+
+        // Nach der Pause selbst etwas anderes begonnen: A laeuft nicht zusaetzlich an.
+        $this->at('2026-09-28 13:00');
+        $this->api('POST', "/api/jobs/$b/start", $this->worker);
+        $this->at('2026-09-28 13:10');
+        $mine = array_column($this->api('GET', '/api/jobs/mine', $this->worker), null, 'id');
+        self::assertFalse($mine[$a]['running']);
+        self::assertTrue($mine[$b]['running']);
+
+        // Freitag gibt es keine Mittagspause – und abends laeuft nichts weiter.
+        $c = $this->createJob(['title' => 'C', 'startsAt' => '2026-09-29T15:00:00+02:00', 'minutes' => 60])['id'];
+        $this->api('POST', "/api/jobs/$b/complete", $this->worker);
+        $this->at('2026-09-29 15:00');
+        $this->api('POST', "/api/jobs/$c/start", $this->worker);
+        $this->at('2026-09-30 08:00');
+        self::assertNull(array_column($this->api('GET', '/api/jobs/mine', $this->worker), null, 'id')[$c]['resumesAt']);
+        self::assertFalse($this->reload($c)->isRunning());
+    }
+
+    public function testPausedWorkGoesBackToTodoWithTheRestOnly(): void
+    {
+        $id = $this->createJob(['startsAt' => '2026-09-28T08:00:00+02:00', 'minutes' => 240, 'plannedMinutes' => 240])['id'];
+        $this->at('2026-09-28 08:00');
+        $this->api('POST', "/api/jobs/$id/start", $this->worker);
+
+        $this->at('2026-09-28 09:30');
+        $this->api('POST', "/api/jobs/$id/todo", $this->worker, expected: 409); // laeuft noch
+        $this->api('POST', "/api/jobs/$id/pause", $this->worker);
+        $this->api('POST', "/api/jobs/$id/todo", $this->otherWorker, expected: 403);
+
+        $todo = $this->api('POST', "/api/jobs/$id/todo", $this->worker);
+        self::assertFalse($todo['scheduled']);
+        self::assertSame(90, $todo['actualMinutes'], 'erfasste Zeit bleibt');
+        self::assertSame(150, $todo['remainingMinutes']);
+
+        // Wieder eingeplant: nur die Restzeit (2,5 h).
+        $again = $this->api('PUT', "/api/jobs/$id/schedule", $this->chef, ['startsAt' => '2026-09-29T08:00:00+02:00', 'confirmStartedChange' => true]);
+        self::assertSame(150, $again['workMinutes']);
+
+        // Nicht begonnene Arbeit schickt nur die Planung zurueck.
+        $fresh = $this->createJob(['startsAt' => '2026-09-30T08:00:00+02:00', 'minutes' => 60])['id'];
+        $this->api('POST', "/api/jobs/$fresh/todo", $this->worker, expected: 409);
+        self::assertFalse($this->api('POST', "/api/jobs/$fresh/todo", $this->chef)['scheduled']);
     }
 
     public function testViewerSeesEverythingButCannotChangeAnything(): void

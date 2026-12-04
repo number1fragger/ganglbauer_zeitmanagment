@@ -4,6 +4,7 @@ import type { Job, UserRef } from '@/api/types'
 import { beginDrag, drag } from '@/composables/useJobDrag'
 import type { MoveEvent } from '@/utils/calendar'
 import { priorityColor, priorityWeight } from '@/utils/domain'
+import { formatDuration } from '@/utils/time'
 import AppIcon from '../AppIcon.vue'
 import CustomerTag from '../CustomerTag.vue'
 import StatusChip from '../StatusChip.vue'
@@ -152,6 +153,11 @@ function startDrag(event: PointerEvent, job: Job): void {
           </span>
           <small>
             <span>{{ job.assignee?.fullName ?? 'Nicht zugeteilt' }}</span>
+            <span
+              v-if="job.started && job.remainingMinutes !== null"
+              title="Wird beim Einplanen eingeplant"
+              >· Rest {{ formatDuration(job.remainingMinutes * 60) }}</span
+            >
           </small>
           <StatusChip v-if="job.status !== 'offen'" class="todo__status" :job="job" />
         </button>

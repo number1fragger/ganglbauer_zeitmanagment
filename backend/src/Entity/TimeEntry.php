@@ -141,6 +141,39 @@ class TimeEntry
         return $this;
     }
 
+    /**
+     * Von selbst zu Beginn einer Pause beendet (Mittagspause)? Dann laeuft die
+     * Zeit nach der Pause von selbst weiter – geliefert wird [Pausenbeginn,
+     * Pausenende], sonst null (selbst pausiert, abends gestoppt, laeuft noch).
+     *
+     * @return array{0: \DateTimeImmutable, 1: \DateTimeImmutable}|null
+     */
+    public function breakToResumeAfter(): ?array
+    {
+        if (!$this->autoClosed || null === $this->endedAt) {
+            return null;
+        }
+        foreach (WorkingHours::breaksOn($this->endedAt) as [$from, $to]) {
+            if ($this->endedAt->format('H:i') === $from) {
+                [$hour, $minute] = array_map('intval', explode(':', $to));
+
+                return [$this->endedAt, $this->endedAt->setTime($hour, $minute)];
+            }
+        }
+
+        return null;
+    }
+
+    /** Selbst pausiert (auch waehrend der Mittagspause): nach der Pause nicht weiterlaufen lassen. */
+    public function keepPaused(): static
+    {
+        if (null !== $this->breakToResumeAfter()) {
+            $this->autoClosed = false;
+        }
+
+        return $this;
+    }
+
     /** Beendet einen vergessenen Abschnitt, falls die Kappungsgrenze vorbei ist. */
     public function closeIfStale(\DateTimeImmutable $now): bool
     {

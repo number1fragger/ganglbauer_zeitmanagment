@@ -186,6 +186,7 @@ Die **Glocke** unten in der Seitenleiste (am Handy oben) zeigt neue Meldungen mi
 - **Zeit überschritten**: läuft eine Arbeit länger als geplant, geht einmal pro Auftrag eine
   Meldung an Chef, Sekretärin und die eingeteilten Mechaniker.
 
+Jede Meldung zeigt oben den **Kunden**, denn Maschinen wie „Explorer“ gibt es bei mehreren Kunden.
 Neue Meldungen erscheinen auch kurz als Hinweis. Über „Am Gerät benachrichtigen“ kommen sie auch,
 wenn die Seite im Hintergrund offen ist.
 
@@ -219,14 +220,17 @@ Nach dem Anmelden öffnet sich **Meine Arbeiten**, die eigene Liste für heute u
 | **Abschließen** | Der Auftrag ist erledigt. |
 | **Brauche Arbeit** | Meldet der Planung, ab wann man frei ist: einer der nächsten Werktage oder unter „Anderer Tag“ jeder Werktag bis 12 Wochen voraus, früh oder Nachmittag. Optional **„Frei bis“**, z. B. nächste Woche Mittwoch – dann weiß die Planung, wie viel Arbeit es braucht. |
 | **Eigene Aufgabe anfangen** | Titel eingeben (Stunden optional), **Jetzt starten**: die Zeit läuft und die Aufgabe steht ab jetzt im Kalender. „Nur anlegen“ legt sie ohne Termin ab. |
+| **Zurück in To-do** | Bei einer begonnenen, pausierten Arbeit: Der Termin wird entfernt, die Arbeit steht wieder in der To-do-Liste – mit „Rest“. Wird sie neu eingeplant, wird **nur noch die Restzeit** eingeplant (4 h geplant, 1,5 h gearbeitet → 2,5 h). Die erfasste Zeit bleibt. |
 | **Freie To-dos** | Aufgaben, die noch niemandem gehören. **Starten** übernimmt sie und trägt sie ab jetzt in den eigenen Kalender ein – auch nebenbei, ohne andere Termine zu verschieben. |
 
 - Ist man als **zweite Person** bei einem Auftrag eingeteilt, startet und pausiert man nur die
   eigene Zeit; der Kollege arbeitet unabhängig davon weiter.
 - Es läuft immer nur **eine** Zeiterfassung pro Person. Wer eine andere Arbeit startet, pausiert
   die vorige automatisch.
-- **Mittagspause:** Montag bis Donnerstag stoppt die Zeit um 12:00 von selbst, nach der Pause
-  auf **Fortsetzen** tippen. Freitag wird ohne Pause durchgearbeitet.
+- **Mittagspause:** Montag bis Donnerstag stoppt die Zeit um 12:00 von selbst und **läuft um 13:00
+  von selbst weiter** – „Meine Arbeiten“ zeigt das an. Wer nach der Pause nicht weitermacht, tippt in
+  der Pause auf **Pausiert lassen**. Wer nach der Pause selbst etwas anderes startet oder die Arbeit
+  abschließt, bei dem läuft nichts zusätzlich an. Freitag wird ohne Pause durchgearbeitet.
 - **Feierabend:** Die Zeit stoppt am Feierabend von selbst (Mo–Do 17:00, Fr 13:15) und wird als
   „auto. beendet“ markiert. Wer später auf Pausieren tippt, bekommt trotzdem nur bis dorthin Zeit,
   und der Termin wächst nicht in den Feierabend. Nach Feierabend und am Wochenende lässt sich keine

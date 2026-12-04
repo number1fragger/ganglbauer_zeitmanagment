@@ -585,6 +585,52 @@ class Job
         return $this->getRunningEntry()?->autoCloseAt();
     }
 
+    /**
+     * Wer laeuft nach der Mittagspause von selbst weiter? userId => Pausenende.
+     * Gilt fuer Abschnitte, die zu Beginn der Pause von selbst endeten, solange
+     * die Person danach an dieser Arbeit nichts Neues begonnen hat.
+     *
+     * @return array<int, \DateTimeImmutable>
+     */
+    public function resumesAfterBreak(): array
+    {
+        if ($this->isDone()) {
+            return [];
+        }
+        $resumes = [];
+        foreach ($this->timeEntries as $entry) {
+            $id = $entry->getUser()?->getId();
+            $break = $entry->breakToResumeAfter();
+            if (null === $id || null === $break) {
+                continue;
+            }
+            foreach ($this->timeEntries as $later) {
+                if ($later->getUser()?->getId() === $id && $later->getStartedAt() >= $break[0]) {
+                    continue 2;
+                }
+            }
+            $resumes[$id] = $break[1];
+        }
+
+        return $resumes;
+    }
+
+    /** Laeuft nach der Mittagspause von selbst weiter um … (null: nein). */
+    #[Groups(['job:read'])]
+    public function getResumesAt(): ?\DateTimeImmutable
+    {
+        $times = $this->resumesAfterBreak();
+
+        return [] === $times ? null : min($times);
+    }
+
+    /** @return list<int> */
+    #[Groups(['job:read'])]
+    public function getResumingUserIds(): array
+    {
+        return array_keys($this->resumesAfterBreak());
+    }
+
     /** Erster tatsaechlicher Arbeitsbeginn. */
     #[Groups(['job:read'])]
     public function getFirstStartedAt(): ?\DateTimeImmutable

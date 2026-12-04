@@ -35,6 +35,11 @@ use Psr\Clock\ClockInterface;
  *    den Kalender – auch "nebenbei", ohne andere Termine zu verschieben.
  *  - Zustaendige und zweite Person erfassen jede ihre eigene Zeit; Pausieren
  *    beendet nur den eigenen Abschnitt, die Planung pausiert alle.
+ *  - Mittagspause: Die Zeit stoppt zu Beginn der Pause von selbst und laeuft
+ *    zum Pausenende von selbst weiter (resumeAfterBreaks) – ausser die Person
+ *    hat selbst pausiert, abgeschlossen oder inzwischen etwas anderes begonnen.
+ *  - Eine pausierte Arbeit kann zurueck in die To-do-Liste (toTodo); beim
+ *    naechsten Einplanen wird nur noch die Restzeit eingeplant.
  *  - Dauert eine Arbeit laenger als geplant, waechst ihr Termin mit und die
  *    danach geplanten Arbeiten derselben Personen rutschen nach hinten
  *    (beim Pausieren/Abschliessen und laufend ueber extendOverruns()).
@@ -141,6 +146,12 @@ class TimeTracker
             $now = $this->now();
             $own = null !== $by && !$by->getRole()->plans() && $job->involves($by) ? $by : null;
             $this->extendToEnd($job, $this->stopRunningOf($job, $now, $own));
+            // Selbst pausiert – auch in der Mittagspause: danach nicht von selbst weiterlaufen.
+            foreach ($job->getTimeEntries() as $entry) {
+                if (null === $own || $entry->getUser() === $own) {
+                    $entry->keepPaused();
+                }
+            }
         });
 
         return $job;
@@ -221,6 +232,7 @@ class TimeTracker
      */
     public function extendOverruns(): array
     {
+        $this->resumeAfterBreaks();
         $now = $this->now();
         $until = $this->nextStep($now);
         $extended = [];
@@ -244,6 +256,66 @@ class TimeTracker
         }
 
         return $extended;
+    }
+
+    /**
+     * Nach der Mittagspause laeuft die Zeit von selbst weiter: Fuer jeden
+     * Abschnitt, der heute zu Beginn einer Pause von selbst endete, beginnt
+     * zum Pausenende ein neuer – sofern die Person seitdem nichts begonnen
+     * hat, die Arbeit nicht abgeschlossen ist und noch Arbeitszeit ist.
+     *
+     * @return int Anzahl fortgesetzter Arbeiten
+     */
+    public function resumeAfterBreaks(): int
+    {
+        $now = $this->now();
+        $dayEnd = WorkingHours::dayEnd($now);
+        if (null === $dayEnd || $now >= $dayEnd) {
+            return 0;
+        }
+
+        $resumed = 0;
+        foreach ($this->entries->findAutoClosedSince($now->setTime(0, 0)) as $entry) {
+            $break = $entry->breakToResumeAfter();
+            $user = $entry->getUser();
+            $job = $entry->getJob();
+            if (null === $break || null === $user || $now < $break[1] || $job->isDone()
+                || $this->entries->hasStartedSince($user, $break[0])) {
+                continue;
+            }
+            $this->em->persist(new TimeEntry($user, $job, $break[1]));
+            $job->markInProgress();
+            $this->em->flush(); // sofort, damit hasStartedSince den neuen Abschnitt sieht
+            ++$resumed;
+        }
+
+        return $resumed;
+    }
+
+    /**
+     * Pausierte Arbeit zurueck in die To-do-Liste: Termin entfernen, erfasste
+     * Zeit bleibt. Beim naechsten Einplanen zaehlt nur noch die Restzeit.
+     */
+    public function toTodo(Job $job, User $by): Job
+    {
+        $this->em->wrapInTransaction(function () use ($job, $by): void {
+            $this->em->refresh($job, LockMode::PESSIMISTIC_WRITE);
+            if ($job->isDone()) {
+                throw new WorkflowException('Diese Arbeit ist bereits abgeschlossen.');
+            }
+            if ($job->isRunning()) {
+                throw new WorkflowException('Die Zeit läuft noch. Bitte zuerst pausieren.');
+            }
+            if (!$by->getRole()->plans() && !$job->isStarted()) {
+                throw new WorkflowException('Nur eine begonnene, pausierte Arbeit kann zurück in die To-do-Liste.');
+            }
+            foreach ($job->getTimeEntries() as $entry) {
+                $entry->keepPaused(); // nach der Mittagspause nicht wieder anlaufen
+            }
+            $job->unschedule();
+        });
+
+        return $job;
     }
 
     /** Termin bis zum Ende der eben gestoppten Zeit verlaengern (nichts gestoppt: nichts). */

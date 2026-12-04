@@ -19,11 +19,13 @@ import { useAuthStore } from '@/stores/auth'
 import { DEFAULT_SLOT_MINUTES } from '@/utils/calendar'
 import {
   canPause,
+  canSendToTodo,
   canStart,
   canWorkOn,
   isDone,
   plannedMinutesOf,
   priorities,
+  resumesFor,
   worksInWorkshop,
 } from '@/utils/domain'
 import {
@@ -603,6 +605,26 @@ defineExpose({ canDelete: computed(() => editing.value && canEdit.value), remove
               @click="actions.pause(current)"
             >
               <AppIcon name="pause" :size="14" /> Pausieren
+            </button>
+            <button
+              v-if="resumesFor(current, auth.user)"
+              type="button"
+              class="btn btn--warning"
+              :disabled="actions.busyId.value !== null"
+              title="In der Mittagspause gestoppt – läuft sonst nach der Pause von selbst weiter"
+              @click="actions.keepPaused(current)"
+            >
+              <AppIcon name="pause" :size="14" /> Pausiert lassen
+            </button>
+            <button
+              v-if="canSendToTodo(current, auth.user) && current.started"
+              type="button"
+              class="btn btn--outline"
+              :disabled="actions.busyId.value !== null"
+              title="Termin entfernen – später wird nur noch die Restzeit eingeplant"
+              @click="actions.toTodo(current)"
+            >
+              <AppIcon name="calendar-off" :size="14" /> Zurück in To-do (nur Rest)
             </button>
             <button
               v-if="!done && canWorkOn(current, auth.user)"

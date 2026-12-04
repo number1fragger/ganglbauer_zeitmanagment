@@ -65,6 +65,10 @@ export interface Job {
   running: boolean
   /** Fuer wen gerade Zeit laeuft (zustaendige und zweite Person getrennt). */
   runningUserIds: number[]
+  /** Laeuft nach der Mittagspause von selbst weiter um … (null: nein). */
+  resumesAt: string | null
+  /** Fuer wen die Zeit nach der Mittagspause von selbst weiterlaeuft. */
+  resumingUserIds: number[]
   paused: boolean
   runningSince: string | null
   /** Hier stoppt die laufende Zeit von selbst (Mittagspause bzw. abends). */
@@ -155,6 +159,8 @@ export interface AppNotification {
   type: 'neue_arbeit' | 'zeitueberschreitung'
   message: string
   jobId: number | null
+  /** Kunde des Auftrags – Titel wie „Explorer“ gibt es mehrfach. */
+  customer: string | null
   createdAt: string
   readAt: string | null
 }

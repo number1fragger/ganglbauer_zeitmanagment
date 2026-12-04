@@ -1,7 +1,17 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Job, User } from '@/api/types'
-import { canPause, canStart, canWorkOn, isDone, isOverdue, priorityColor, workState } from '@/utils/domain'
+import {
+  canPause,
+  canSendToTodo,
+  canStart,
+  canWorkOn,
+  isDone,
+  resumesFor,
+  isOverdue,
+  priorityColor,
+  workState,
+} from '@/utils/domain'
 import { formatDayMonth, formatRange, formatTime, sameDay, spanDays } from '@/utils/time'
 import AppIcon from './AppIcon.vue'
 import CustomerTag from './CustomerTag.vue'
@@ -21,8 +31,21 @@ const emit = defineEmits<{
   open: [job: Job]
   start: [job: Job]
   pause: [job: Job]
+  keepPaused: [job: Job]
+  toTodo: [job: Job]
   complete: [job: Job]
 }>()
+
+/** "13:00" – Zeitpunkt, zu dem die Zeit nach der Mittagspause weiterlaeuft. */
+const resumeTime = computed(() =>
+  props.job.resumesAt
+    ? new Date(props.job.resumesAt).toLocaleTimeString('de-AT', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+      })
+    : '',
+)
 
 const state = computed(() => workState(props.job))
 const overdue = computed(() => isOverdue(props.job))
@@ -111,7 +134,12 @@ const when = computed(() => {
         <LiveDuration :job="job" /> erfasst
       </span>
       <RemainingTime :job="job" />
-      <span v-if="state === 'paused'" class="task__state">pausiert</span>
+      <span
+        v-if="state === 'paused' && resumesFor(job, user)"
+        class="task__state task__state--resume"
+        >Mittagspause · läuft um {{ resumeTime }} weiter</span
+      >
+      <span v-else-if="state === 'paused'" class="task__state">pausiert</span>
     </footer>
 
     <div v-if="!isDone(job) && canWorkOn(job, user)" class="task__actions" @click.stop>
@@ -134,6 +162,26 @@ const when = computed(() => {
         @click="emit('pause', job)"
       >
         <AppIcon name="pause" :size="13" />
+      </button>
+      <button
+        v-if="resumesFor(job, user)"
+        class="task__action task__action--pause"
+        :disabled="busy"
+        :aria-label="`Pausiert lassen – läuft sonst um ${resumeTime} weiter`"
+        data-tip="Pausiert lassen"
+        @click="emit('keepPaused', job)"
+      >
+        <AppIcon name="pause" :size="13" />
+      </button>
+      <button
+        v-if="canSendToTodo(job, user)"
+        class="task__action task__action--todo"
+        :disabled="busy"
+        aria-label="Zurück in die To-do-Liste (nur der Rest wird später eingeplant)"
+        data-tip="Zurück in To-do"
+        @click="emit('toTodo', job)"
+      >
+        <AppIcon name="calendar-off" :size="13" />
       </button>
       <button
         class="task__action task__action--done"
@@ -256,6 +304,10 @@ const when = computed(() => {
   color: var(--warning-ink);
 }
 
+.task__state--resume {
+  color: var(--primary);
+}
+
 .task__actions {
   position: absolute;
   right: 8px;
@@ -294,6 +346,12 @@ const when = computed(() => {
 
 .task__action--pause {
   color: var(--warning-ink);
+}
+
+.task__action--todo:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
 }
 
 .task__action--done:hover:not(:disabled) {

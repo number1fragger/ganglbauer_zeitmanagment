@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useNotifications } from '@/composables/useNotifications'
 import { formatDateTimeShort } from '@/utils/time'
 import AppIcon from './AppIcon.vue'
+import CustomerTag from './CustomerTag.vue'
 
 /**
  * Glocke mit Meldungen (neue Arbeit, Zeitueberschreitung). Beim Oeffnen
@@ -98,6 +99,7 @@ function toggle(): void {
               }"
             />
             <span>
+              <CustomerTag v-if="item.customer" :customer="item.customer" class="bell__customer" />
               {{ item.message }}
               <small class="muted">{{ formatDateTimeShort(new Date(item.createdAt)) }}</small>
             </span>
@@ -212,6 +214,12 @@ function toggle(): void {
 
 .bell__item small {
   display: block;
+}
+
+.bell__customer {
+  display: flex;
+  width: fit-content;
+  margin: 0 0 3px;
 }
 
 .bell__item--new {

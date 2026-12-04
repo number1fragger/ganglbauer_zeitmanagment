@@ -57,7 +57,28 @@ export function useJobActions(onChanged: (job?: Job) => unknown) {
     run(
       job,
       () => jobsApi.pause(job.id),
-      (result) => `Pausiert${forWhom(job)}. Bisher gearbeitet: ${formatDuration(result.actualSeconds)}.`,
+      (result) =>
+        `Pausiert${forWhom(job)}. Bisher gearbeitet: ${formatDuration(result.actualSeconds)}.`,
+    )
+
+  /** In der Mittagspause: nach der Pause nicht von selbst weiterlaufen lassen. */
+  const keepPaused = (job: Job) =>
+    run(
+      job,
+      () => jobsApi.pause(job.id),
+      () =>
+        `„${job.title}“ bleibt pausiert und läuft nach der Mittagspause nicht von selbst weiter.`,
+    )
+
+  /** Pausierte Arbeit zurück in die To-do-Liste – eingeplant wird später nur der Rest. */
+  const toTodo = (job: Job) =>
+    run(
+      job,
+      () => jobsApi.toTodo(job.id),
+      (result) =>
+        result.remainingMinutes !== null
+          ? `„${job.title}“ ist zurück in der To-do-Liste – eingeplant wird nur noch der Rest (${formatDuration(result.remainingMinutes * 60)}).`
+          : `„${job.title}“ ist zurück in der To-do-Liste.`,
     )
 
   async function complete(job: Job): Promise<void> {
@@ -111,5 +132,5 @@ export function useJobActions(onChanged: (job?: Job) => unknown) {
     }
   }
 
-  return { busyId, followUp, start, pause, complete, reopen, offerFollowUp }
+  return { busyId, followUp, start, pause, keepPaused, toTodo, complete, reopen, offerFollowUp }
 }

@@ -16,6 +16,8 @@ namespace App\Util;
  *  - Ende aus Beginn + Dauer: der frueheste Zeitpunkt, an dem die Dauer an
  *    Arbeitszeit erreicht ist; Pausen und arbeitsfreie Zeit werden uebersprungen,
  *    auch ueber mehrere Arbeitstage.
+ *  - $days: eigene Arbeitstage einer Person (Teilzeit, siehe personal()) im
+ *    Format wie DAYS; null = Arbeitszeit der Werkstatt. Pausen gelten fuer alle.
  */
 final class WorkingHours
 {
@@ -47,10 +49,10 @@ final class WorkingHours
      *
      * @return list<array{0: \DateTimeImmutable, 1: \DateTimeImmutable}>
      */
-    public static function windowsOn(\DateTimeImmutable $day): array
+    public static function windowsOn(\DateTimeImmutable $day, ?array $days = null): array
     {
         $day = LocalTime::of($day);
-        $hours = self::DAYS[(int) $day->format('N')] ?? null;
+        $hours = ($days ?? self::DAYS)[(int) $day->format('N')] ?? null;
         if (null === $hours) {
             return [];
         }
@@ -79,9 +81,9 @@ final class WorkingHours
     }
 
     /** Liegt der Zeitpunkt als Beginn in der Arbeitszeit? (Fensterbeginn zaehlt, Fensterende nicht) */
-    public static function isWorkingStart(\DateTimeImmutable $moment): bool
+    public static function isWorkingStart(\DateTimeImmutable $moment, ?array $days = null): bool
     {
-        foreach (self::windowsOn($moment) as [$start, $end]) {
+        foreach (self::windowsOn($moment, $days) as [$start, $end]) {
             if ($moment >= $start && $moment < $end) {
                 return true;
             }
@@ -91,9 +93,9 @@ final class WorkingHours
     }
 
     /** Liegt der Zeitpunkt als Ende in der Arbeitszeit? (Fensterende zaehlt, Fensterbeginn nicht) */
-    public static function isWorkingEnd(\DateTimeImmutable $moment): bool
+    public static function isWorkingEnd(\DateTimeImmutable $moment, ?array $days = null): bool
     {
-        foreach (self::windowsOn($moment) as [$start, $end]) {
+        foreach (self::windowsOn($moment, $days) as [$start, $end]) {
             if ($moment > $start && $moment <= $end) {
                 return true;
             }
@@ -103,14 +105,14 @@ final class WorkingHours
     }
 
     /** Minuten zwischen Beginn und Ende, die in Arbeitsfenster fallen. */
-    public static function workingMinutesBetween(\DateTimeImmutable $from, \DateTimeImmutable $to): int
+    public static function workingMinutesBetween(\DateTimeImmutable $from, \DateTimeImmutable $to, ?array $days = null): int
     {
         $from = LocalTime::of($from);
         $to = LocalTime::of($to);
         $seconds = 0;
 
         for ($day = $from->setTime(0, 0), $i = 0; $day < $to && $i < self::MAX_DAYS; $day = $day->modify('+1 day'), ++$i) {
-            foreach (self::windowsOn($day) as [$start, $end]) {
+            foreach (self::windowsOn($day, $days) as [$start, $end]) {
                 $overlap = min($end, $to)->getTimestamp() - max($start, $from)->getTimestamp();
                 $seconds += max(0, $overlap);
             }
@@ -123,31 +125,31 @@ final class WorkingHours
      * Dauer eines Termins in Minuten (siehe Klassenkommentar): Arbeitszeit,
      * oder Uhrzeit, wenn der Termin ausserhalb der Arbeitszeit beginnt.
      */
-    public static function durationMinutes(\DateTimeImmutable $startsAt, \DateTimeImmutable $endsAt): int
+    public static function durationMinutes(\DateTimeImmutable $startsAt, \DateTimeImmutable $endsAt, ?array $days = null): int
     {
-        $startsAt = self::skipBreak($startsAt);
-        if (!self::isWorkingStart($startsAt)) {
+        $startsAt = self::skipBreak($startsAt, $days);
+        if (!self::isWorkingStart($startsAt, $days)) {
             return max(0, intdiv($endsAt->getTimestamp() - $startsAt->getTimestamp(), 60));
         }
 
-        return self::workingMinutesBetween($startsAt, $endsAt);
+        return self::workingMinutesBetween($startsAt, $endsAt, $days);
     }
 
     /** Ende eines Termins aus Beginn und Dauer (Gegenstueck zu durationMinutes). */
-    public static function endFor(\DateTimeImmutable $startsAt, int $minutes): \DateTimeImmutable
+    public static function endFor(\DateTimeImmutable $startsAt, int $minutes, ?array $days = null): \DateTimeImmutable
     {
         if ($minutes <= 0) {
             throw new \InvalidArgumentException('Die Dauer muss positiv sein.');
         }
 
-        $startsAt = self::skipBreak(LocalTime::of($startsAt));
-        if (!self::isWorkingStart($startsAt)) {
+        $startsAt = self::skipBreak(LocalTime::of($startsAt), $days);
+        if (!self::isWorkingStart($startsAt, $days)) {
             return $startsAt->modify(sprintf('+%d minutes', $minutes));
         }
 
         $left = $minutes * 60;
         for ($day = $startsAt->setTime(0, 0), $i = 0; $i < self::MAX_DAYS; $day = $day->modify('+1 day'), ++$i) {
-            foreach (self::windowsOn($day) as [$start, $end]) {
+            foreach (self::windowsOn($day, $days) as [$start, $end]) {
                 $from = max($start, $startsAt);
                 $available = $end->getTimestamp() - $from->getTimestamp();
                 if ($available <= 0) {
@@ -169,10 +171,10 @@ final class WorkingHours
      *
      * @return array{0: \DateTimeImmutable, 1: \DateTimeImmutable}|null
      */
-    public static function breakAt(\DateTimeImmutable $moment, bool $asEnd = false): ?array
+    public static function breakAt(\DateTimeImmutable $moment, bool $asEnd = false, ?array $days = null): ?array
     {
         $moment = LocalTime::of($moment);
-        if (null === (self::DAYS[(int) $moment->format('N')] ?? null)) {
+        if (null === (($days ?? self::DAYS)[(int) $moment->format('N')] ?? null)) {
             return null;
         }
 
@@ -189,9 +191,9 @@ final class WorkingHours
     }
 
     /** Beginn in einer Pause -> Pausenende, sonst unveraendert. */
-    public static function skipBreak(\DateTimeImmutable $moment): \DateTimeImmutable
+    public static function skipBreak(\DateTimeImmutable $moment, ?array $days = null): \DateTimeImmutable
     {
-        return self::breakAt($moment)[1] ?? LocalTime::of($moment);
+        return self::breakAt($moment, false, $days)[1] ?? LocalTime::of($moment);
     }
 
     /**
@@ -202,29 +204,29 @@ final class WorkingHours
      *
      * @return array{0: \DateTimeImmutable, 1: \DateTimeImmutable}
      */
-    public static function fitAroundBreaks(\DateTimeImmutable $startsAt, \DateTimeImmutable $endsAt): array
+    public static function fitAroundBreaks(\DateTimeImmutable $startsAt, \DateTimeImmutable $endsAt, ?array $days = null): array
     {
-        $start = self::skipBreak($startsAt);
+        $start = self::skipBreak($startsAt, $days);
         $end = LocalTime::of($endsAt);
 
-        $breakStart = self::breakAt($end, asEnd: true)[0] ?? null;
+        $breakStart = self::breakAt($end, true, $days)[0] ?? null;
         if (null !== $breakStart && $breakStart > $start) {
             $end = $breakStart;
         }
         if ($end <= $start) {
             $clockMinutes = max(1, intdiv($endsAt->getTimestamp() - $startsAt->getTimestamp(), 60));
-            $end = self::endFor($start, $clockMinutes);
+            $end = self::endFor($start, $clockMinutes, $days);
         }
 
         return [$start, $end];
     }
 
     /** Naechster Zeitpunkt in der Arbeitszeit ab $moment (oder $moment selbst). */
-    public static function nextWorkingMoment(\DateTimeImmutable $moment): \DateTimeImmutable
+    public static function nextWorkingMoment(\DateTimeImmutable $moment, ?array $days = null): \DateTimeImmutable
     {
         $moment = LocalTime::of($moment);
         for ($day = $moment->setTime(0, 0), $i = 0; $i < self::MAX_DAYS; $day = $day->modify('+1 day'), ++$i) {
-            foreach (self::windowsOn($day) as [$start, $end]) {
+            foreach (self::windowsOn($day, $days) as [$start, $end]) {
                 if ($moment < $end) {
                     return max($start, $moment);
                 }
@@ -235,9 +237,9 @@ final class WorkingHours
     }
 
     /** Arbeitsschluss an diesem Tag – null an arbeitsfreien Tagen. */
-    public static function dayEnd(\DateTimeImmutable $day): ?\DateTimeImmutable
+    public static function dayEnd(\DateTimeImmutable $day, ?array $days = null): ?\DateTimeImmutable
     {
-        $windows = self::windowsOn($day);
+        $windows = self::windowsOn($day, $days);
 
         return [] === $windows ? null : $windows[\count($windows) - 1][1];
     }
@@ -250,25 +252,25 @@ final class WorkingHours
      *
      * @return list<string>
      */
-    public static function warnings(\DateTimeImmutable $startsAt, \DateTimeImmutable $endsAt): array
+    public static function warnings(\DateTimeImmutable $startsAt, \DateTimeImmutable $endsAt, ?array $days = null): array
     {
         $warnings = [];
 
-        if (!self::isWorkingStart($startsAt)) {
-            $warnings[] = 'Beginn '.self::describeOutside($startsAt, true).'.';
+        if (!self::isWorkingStart($startsAt, $days)) {
+            $warnings[] = 'Beginn '.self::describeOutside($startsAt, true, $days).'.';
         }
-        if (!self::isWorkingEnd($endsAt)) {
-            $warnings[] = 'Ende '.self::describeOutside($endsAt, false).'.';
+        if (!self::isWorkingEnd($endsAt, $days)) {
+            $warnings[] = 'Ende '.self::describeOutside($endsAt, false, $days).'.';
         }
 
         return $warnings;
     }
 
     /** "Mo–Do 07:30–17:00, Fr 07:30–13:15, Mittagspause 12:00–13:00 (Mo–Do)" */
-    public static function summary(): string
+    public static function summary(?array $days = null): string
     {
         $groups = [];
-        foreach (self::DAYS as $day => [$from, $to]) {
+        foreach ($days ?? self::DAYS as $day => [$from, $to]) {
             $key = $from.'–'.$to;
             $groups[$key] ??= [];
             $groups[$key][] = $day;
@@ -306,11 +308,64 @@ final class WorkingHours
         ];
     }
 
-    private static function describeOutside(\DateTimeImmutable $moment, bool $asStart): string
+    /**
+     * Eigene Arbeitstage einer Person (z. B. Teilzeit) aus dem Format der API
+     * {"1": {"start": "07:30", "end": "15:00"}, ..., "5": null} in das interne
+     * Format wie DAYS. null: es gelten die Zeiten der Werkstatt.
+     *
+     * @param array<array-key, array{start: string, end: string}|null>|null $workDays
+     *
+     * @return array<int, array{0: string, 1: string}>|null
+     */
+    public static function personal(?array $workDays): ?array
+    {
+        if (null === $workDays) {
+            return null;
+        }
+
+        $days = [];
+        foreach ($workDays as $day => $hours) {
+            if (null !== $hours) {
+                $days[(int) $day] = [$hours['start'], $hours['end']];
+            }
+        }
+
+        return $days;
+    }
+
+    /**
+     * Prueft eigene Arbeitstage (API-Format) – Fehlermeldung oder null.
+     *
+     * @param array<array-key, mixed> $workDays
+     */
+    public static function invalidWorkDays(array $workDays): ?string
+    {
+        foreach ($workDays as $day => $hours) {
+            if (!\is_int($day) && !ctype_digit((string) $day) || (int) $day < 1 || (int) $day > 7) {
+                return 'Ungültiger Wochentag in der Arbeitszeit.';
+            }
+            if (null === $hours) {
+                continue;
+            }
+            $start = \is_array($hours) ? ($hours['start'] ?? null) : null;
+            $end = \is_array($hours) ? ($hours['end'] ?? null) : null;
+            $time = '/^([01]\d|2[0-3]):[0-5]\d$/';
+            if (!\is_string($start) || !\is_string($end) || !preg_match($time, $start) || !preg_match($time, $end)) {
+                return sprintf('Arbeitszeit am %s: Uhrzeiten bitte als HH:MM angeben.', self::WEEKDAYS[(int) $day]);
+            }
+            if ($end <= $start) {
+                return sprintf('Arbeitszeit am %s: Das Ende muss nach dem Beginn liegen.', self::WEEKDAYS[(int) $day]);
+            }
+        }
+
+        return null;
+    }
+
+    private static function describeOutside(\DateTimeImmutable $moment, bool $asStart, ?array $days): string
     {
         $moment = LocalTime::of($moment);
         $weekday = (int) $moment->format('N');
-        $hours = self::DAYS[$weekday] ?? null;
+        $hours = ($days ?? self::DAYS)[$weekday] ?? null;
 
         if (null === $hours) {
             return sprintf('an einem arbeitsfreien Tag (%s)', self::WEEKDAYS[$weekday]);

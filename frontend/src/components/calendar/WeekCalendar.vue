@@ -39,7 +39,11 @@ defineEmits<{
 
 const now = useNow()
 
-const byWorker = (segments: Segment[]) => layoutByWorker(segments, props.workers.map((w) => w.user.id))
+const byWorker = (segments: Segment[]) =>
+  layoutByWorker(
+    segments,
+    props.workers.map((w) => w.user.id),
+  )
 
 /** Farbe der Person, in deren Spur der Eintrag steht (Lehrlings-Kopie in Lehrlingsfarbe). */
 const colorOf = (personId: number | null) =>
@@ -98,6 +102,7 @@ function freeWorkers(day: Date, segments: Segment[]): number {
       :can-drag="canDrag"
       :drop-key="toDateKey(day)"
       drop-assignee="keep"
+      :person-id="visible.length === 1 ? visible[0] : null"
       @create="$emit('create', { startsAt: $event, assigneeId: null })"
       @move="$emit('move', $event)"
       @resize="$emit('resize', $event)"

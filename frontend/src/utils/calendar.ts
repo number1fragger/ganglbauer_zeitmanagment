@@ -1,7 +1,15 @@
 import type { Absence, Job } from '@/api/types'
-import { workingHours } from '@/composables/useWorkingHours'
+import { hoursOf, workingHours } from '@/composables/useWorkingHours'
 import { addDays, hourOfDay, startOfDay } from './time'
-import { blockedRanges, breaksOn as breaksOfDay, dayBounds, durationMinutes, endFor, hourOf, windowsOn } from './workTime'
+import {
+  blockedRanges,
+  breaksOn as breaksOfDay,
+  dayBounds,
+  durationMinutes,
+  endFor,
+  hourOf,
+  windowsOn,
+} from './workTime'
 
 /** 58 px pro Stunde wie im Entwurf. */
 export const HOUR_PX = 58
@@ -50,17 +58,23 @@ export function gridLineOffset(): number {
 }
 
 /** Mittagspause, vor Arbeitsbeginn, nach Feierabend – im Kalender schattiert. */
-export function blockedOn(day: Date): { from: number; to: number; label: string }[] {
-  return workingHours.value
-    ? blockedRanges(workingHours.value, day, gridStartHour(), gridEndHour())
-    : []
+export function blockedOn(
+  day: Date,
+  personId?: number | null,
+): { from: number; to: number; label: string }[] {
+  const hours = hoursOf(personId)
+  return hours ? blockedRanges(hours, day, gridStartHour(), gridEndHour()) : []
 }
 
 /** Pausen (z. B. Mittagspause) eines Arbeitstags in Stunden – fuer die Anzeige in Terminen. */
 export function breaksOn(day: Date): { from: number; to: number; label: string }[] {
   const config = workingHours.value
   if (!config || !windowsOn(config, day).length) return []
-  return breaksOfDay(config, day).map((pause) => ({ from: hourOf(pause.start), to: hourOf(pause.end), label: pause.label }))
+  return breaksOfDay(config, day).map((pause) => ({
+    from: hourOf(pause.start),
+    to: hourOf(pause.end),
+    label: pause.label,
+  }))
 }
 
 interface BaseSegment {
@@ -146,9 +160,10 @@ function withinWorkday(
   starts: Date,
   ends: Date,
   day: Date,
+  hours = workingHours.value,
 ): ReturnType<typeof clip> {
-  if (!part || !workingHours.value) return part
-  const windows = windowsOn(workingHours.value, day)
+  if (!part || !hours) return part
+  const windows = windowsOn(hours, day)
   const first = windows[0]
   const last = windows[windows.length - 1]
   if (!first || !last) return part.startsHere || part.endsHere ? part : null
@@ -172,11 +187,18 @@ export function jobSegmentsOn(job: Job, day: Date): JobSegment[] {
   if (!job.startsAt || !job.endsAt) return [] // Aufgabe ohne Termin
   const starts = new Date(job.startsAt)
   const ends = new Date(job.endsAt)
-  const part = withinWorkday(clip(starts, ends, day), starts, ends, day)
+  const part = withinWorkday(clip(starts, ends, day), starts, ends, day, hoursOf(job.assignee?.id))
   if (!part) return []
 
   const result: JobSegment[] = [
-    { kind: 'job', key: `job-${job.id}`, job, role: 'assignee', personId: job.assignee?.id ?? null, ...part },
+    {
+      kind: 'job',
+      key: `job-${job.id}`,
+      job,
+      role: 'assignee',
+      personId: job.assignee?.id ?? null,
+      ...part,
+    },
   ]
   if (job.apprentice) {
     result.push({
@@ -276,14 +298,19 @@ export function layoutByWorker(segments: Segment[], workerOrder: number[]): Plac
  * nur noch ihre Restzeit (geplant minus erfasst). Aufgaben ohne Termin
  * bekommen die geplanten Stunden bzw. die Standardlaenge.
  */
-export function endAfterMove(job: Job, startsAt: Date): Date {
-  const config = workingHours.value
+export function endAfterMove(
+  job: Job,
+  startsAt: Date,
+  assigneeId = job.assignee?.id ?? null,
+): Date {
+  const before = hoursOf(job.assignee?.id)
+  const config = hoursOf(assigneeId) // bei Teilzeit: Arbeitszeit der neuen Person
   const hasTimes = Boolean(job.startsAt && job.endsAt)
   const slotMinutes = hasTimes ? DEFAULT_SLOT_MINUTES : (job.plannedMinutes ?? DEFAULT_SLOT_MINUTES)
   const minutes =
     job.remainingMinutes ??
-    (job.startsAt && job.endsAt && config
-      ? durationMinutes(config, new Date(job.startsAt), new Date(job.endsAt))
+    (job.startsAt && job.endsAt && before
+      ? durationMinutes(before, new Date(job.startsAt), new Date(job.endsAt))
       : slotMinutes)
 
   if (config && minutes > 0) return endFor(config, startsAt, minutes)

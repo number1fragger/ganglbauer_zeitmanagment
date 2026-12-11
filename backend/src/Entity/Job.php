@@ -206,13 +206,13 @@ class Job
     public function schedule(\DateTimeImmutable $startsAt, ?\DateTimeImmutable $endsAt = null): static
     {
         $startsAt = LocalTime::of($startsAt);
-        $endsAt = LocalTime::of($endsAt ?? self::defaultEndFor($startsAt, $this->getRemainingMinutes() ?? $this->plannedMinutes));
+        $endsAt = LocalTime::of($endsAt ?? self::defaultEndFor($startsAt, $this->getRemainingMinutes() ?? $this->plannedMinutes, $this->workingDays()));
 
         if ($endsAt <= $startsAt) {
             throw new InvalidInputException('Das Ende des Termins muss nach dem Beginn liegen.');
         }
         // Kein Termin beginnt oder endet in der Mittagspause.
-        [$startsAt, $endsAt] = WorkingHours::fitAroundBreaks($startsAt, $endsAt);
+        [$startsAt, $endsAt] = WorkingHours::fitAroundBreaks($startsAt, $endsAt, $this->workingDays());
 
         $this->startsAt = $startsAt;
         $this->endsAt = $endsAt;
@@ -230,13 +230,28 @@ class Job
             throw new InvalidInputException('Die Dauer muss größer als 0 sein.');
         }
 
-        return $this->schedule($startsAt, WorkingHours::endFor($startsAt, $workMinutes));
+        return $this->schedule($startsAt, WorkingHours::endFor($startsAt, $workMinutes, $this->workingDays()));
     }
 
-    /** Ende eines Termins ohne Angabe von Ende oder Dauer: geplante Arbeitszeit oder Standardlaenge. */
-    public static function defaultEndFor(\DateTimeImmutable $startsAt, ?int $plannedMinutes = null): \DateTimeImmutable
+    /**
+     * Ende eines Termins ohne Angabe von Ende oder Dauer: geplante Arbeitszeit oder Standardlaenge.
+     *
+     * @param array<int, array{0: string, 1: string}>|null $days Arbeitstage der Person (null = Werkstatt)
+     */
+    public static function defaultEndFor(\DateTimeImmutable $startsAt, ?int $plannedMinutes = null, ?array $days = null): \DateTimeImmutable
     {
-        return WorkingHours::endFor($startsAt, $plannedMinutes ?? self::DEFAULT_SLOT_MINUTES);
+        return WorkingHours::endFor($startsAt, $plannedMinutes ?? self::DEFAULT_SLOT_MINUTES, $days);
+    }
+
+    /**
+     * Es zaehlt die Arbeitszeit der zustaendigen Person (Teilzeit, siehe
+     * User::$workDays) – ohne Zustaendigen die der Werkstatt.
+     *
+     * @return array<int, array{0: string, 1: string}>|null
+     */
+    public function workingDays(): ?array
+    {
+        return $this->assignee?->workingDays();
     }
 
     public function getPlannedMinutes(): ?int
@@ -289,7 +304,7 @@ class Job
     public function extendEndTo(\DateTimeImmutable $end): bool
     {
         $end = LocalTime::of($end);
-        $end = WorkingHours::breakAt($end, asEnd: true)[1] ?? $end;
+        $end = WorkingHours::breakAt($end, true, $this->workingDays())[1] ?? $end;
         if (null === $this->startsAt || null === $this->endsAt || $end <= $this->endsAt) {
             return false;
         }
@@ -361,7 +376,7 @@ class Job
             return null;
         }
 
-        return WorkingHours::durationMinutes($this->startsAt, $this->endsAt);
+        return WorkingHours::durationMinutes($this->startsAt, $this->endsAt, $this->workingDays());
     }
 
     public function getAssignee(): ?User

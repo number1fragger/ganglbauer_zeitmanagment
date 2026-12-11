@@ -210,6 +210,7 @@ class OverviewBuilder
             'initials' => $user->getInitials(),
             'role' => $user->getRole()->value,
             'weeklyHours' => $user->getWeeklyHours(),
+            'workDays' => $user->getWorkDays(),
         ];
     }
 }

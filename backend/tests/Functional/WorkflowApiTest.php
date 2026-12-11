@@ -11,6 +11,9 @@ use App\Enum\JobStatus;
  */
 final class WorkflowApiTest extends ApiTestCase
 {
+    /** Arbeiter stempeln nur an, was im Kalender steht. */
+    private const IN_CALENDAR = ['startsAt' => '2026-09-28T07:30:00+02:00'];
+
     /** 1 + 2: Aufgabe ohne Zeitangaben – in der Aufgabenliste, nicht im Kalender. */
     public function testTaskWithoutTimesAppearsOnBoardButNotInCalendar(): void
     {
@@ -50,7 +53,7 @@ final class WorkflowApiTest extends ApiTestCase
     /** 4 + 5 + 6: Starten, Pausieren, Fortsetzen, Abschliessen – Pausen zaehlen nicht. */
     public function testStartPauseResumeComplete(): void
     {
-        $job = $this->createJob();
+        $job = $this->createJob(self::IN_CALENDAR);
         $id = $job['id'];
 
         $this->at('2026-09-28 09:00');
@@ -120,7 +123,7 @@ final class WorkflowApiTest extends ApiTestCase
     /** 9: Doppelklicks erzeugen keine doppelte Arbeitszeit. */
     public function testRepeatedClicksAreIdempotent(): void
     {
-        $id = $this->createJob()['id'];
+        $id = $this->createJob(self::IN_CALENDAR)['id'];
 
         $this->at('2026-09-28 09:00');
         $this->api('POST', "/api/jobs/$id/start", $this->worker);
@@ -162,8 +165,8 @@ final class WorkflowApiTest extends ApiTestCase
     /** Wer eine andere Arbeit startet, pausiert die bisherige automatisch. */
     public function testStartingAnotherJobPausesThePreviousOne(): void
     {
-        $first = $this->createJob(['title' => 'A'])['id'];
-        $second = $this->createJob(['title' => 'B'])['id'];
+        $first = $this->createJob(['title' => 'A'] + self::IN_CALENDAR)['id'];
+        $second = $this->createJob(['title' => 'B'] + self::IN_CALENDAR)['id'];
 
         $this->at('2026-09-28 09:00');
         $this->api('POST', "/api/jobs/$first/start", $this->worker);
@@ -179,7 +182,7 @@ final class WorkflowApiTest extends ApiTestCase
     /** Vergessen zu pausieren: ueber Nacht entsteht keine Arbeitszeit. */
     public function testForgottenTimerDoesNotCountOvernight(): void
     {
-        $id = $this->createJob()['id'];
+        $id = $this->createJob(self::IN_CALENDAR)['id'];
 
         $this->at('2026-09-28 15:00');
         $this->api('POST', "/api/jobs/$id/start", $this->worker);
@@ -472,7 +475,7 @@ final class WorkflowApiTest extends ApiTestCase
     /** Auswertung der Ist-Zeit: nur erfasste Abschnitte, auf den Zeitraum beschnitten. */
     public function testActualTimeReport(): void
     {
-        $id = $this->createJob(['title' => 'Mähdrescher'])['id'];
+        $id = $this->createJob(['title' => 'Mähdrescher'] + self::IN_CALENDAR)['id'];
         $this->at('2026-09-28 09:00');
         $this->api('POST', "/api/jobs/$id/start", $this->worker);
         $this->at('2026-09-28 12:00');

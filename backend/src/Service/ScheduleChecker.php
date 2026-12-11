@@ -56,7 +56,7 @@ class ScheduleChecker
     {
         $warnings = array_map(
             static fn (string $message): array => ['type' => self::ARBEITSZEIT, 'message' => $message],
-            WorkingHours::warnings($startsAt, $endsAt),
+            WorkingHours::warnings($startsAt, $endsAt, $assignee?->workingDays()),
         );
 
         $overlapsAreConflicts = !$this->settings->allowsParallel();

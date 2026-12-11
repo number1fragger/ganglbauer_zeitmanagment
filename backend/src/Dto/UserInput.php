@@ -28,6 +28,9 @@ final class UserInput
         #[Assert\NotBlank(message: 'Bitte ein Passwort vergeben.', groups: ['create'])]
         #[Assert\Length(min: 8, minMessage: 'Das Passwort braucht mindestens 8 Zeichen.')]
         public readonly ?string $password = null,
+
+        /** Eigene Arbeitszeit pro Wochentag (siehe User::$workDays), null = Werkstatt. */
+        public readonly ?array $workDays = null,
     ) {
     }
 }

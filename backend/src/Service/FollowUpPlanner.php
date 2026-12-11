@@ -149,7 +149,7 @@ class FollowUpPlanner
 
         $moves = [];
         $warnings = [];
-        $dayEnd = WorkingHours::dayEnd($scheduledEnd);
+        $dayEnd = WorkingHours::dayEnd($scheduledEnd, $done->workingDays());
         // Frueher fertig: die Kette ab dem geplanten Ende. Spaeter fertig: alles, was jetzt kollidiert.
         $previousEnd = $shift < 0 ? $scheduledEnd : $anchor;
 

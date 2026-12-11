@@ -27,7 +27,9 @@ const busyId = ref<number | null>(null)
 
 const neededAt = computed(() => new Date(props.request.neededAt))
 const subtitle = computed(() => {
-  const free = props.request.freeUntil ? ` · ${describeFreeTime(neededAt.value, new Date(props.request.freeUntil))}` : ''
+  const free = props.request.freeUntil
+    ? ` · ${describeFreeTime(neededAt.value, new Date(props.request.freeUntil), props.request.user.id)}`
+    : ''
   return `braucht Arbeit ab ${describeMoment(neededAt.value)}${free}`
 })
 
@@ -48,14 +50,17 @@ const visible = computed(() => {
   const q = query.value.trim().toLowerCase()
   if (!q) return todos.value
   return todos.value.filter((job) =>
-    [job.title, job.customer ?? '', job.assignee?.fullName ?? ''].some((text) => text.toLowerCase().includes(q)),
+    [job.title, job.customer ?? '', job.assignee?.fullName ?? ''].some((text) =>
+      text.toLowerCase().includes(q),
+    ),
   )
 })
 
 function detail(job: Job): string {
   const planned = plannedMinutesOf(job)
   const parts = [planned ? `${formatDuration(planned * 60)} geplant` : 'ohne Dauer']
-  if (job.assignee && job.assignee.id !== props.request.user.id) parts.push(`bisher ${job.assignee.shortName}`)
+  if (job.assignee && job.assignee.id !== props.request.user.id)
+    parts.push(`bisher ${job.assignee.shortName}`)
   return parts.join(' · ')
 }
 
@@ -71,7 +76,10 @@ async function assign(job: Job): Promise<void> {
       confirmStartedChange: job.started,
     })
     await requestsApi.fulfil(props.request.id).catch(() => undefined)
-    toastSaved(`„${saved.title}“ ${props.request.user.shortName} zugeteilt (${describeMoment(neededAt.value)}).`, saved.warnings)
+    toastSaved(
+      `„${saved.title}“ ${props.request.user.shortName} zugeteilt (${describeMoment(neededAt.value)}).`,
+      saved.warnings,
+    )
     toastShifted(saved.shifted)
     emit('assigned', saved)
   } catch (e) {
@@ -111,7 +119,11 @@ async function assign(job: Job): Promise<void> {
             </span>
             <small class="muted">{{ detail(job) }}</small>
           </span>
-          <button class="btn btn--primary btn--small" :disabled="busyId !== null" @click="assign(job)">
+          <button
+            class="btn btn--primary btn--small"
+            :disabled="busyId !== null"
+            @click="assign(job)"
+          >
             Zuteilen
           </button>
         </li>

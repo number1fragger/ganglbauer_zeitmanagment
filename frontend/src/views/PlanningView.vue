@@ -22,6 +22,8 @@ import { useBreakpoint } from '@/composables/useBreakpoint'
 import { confirmAction } from '@/composables/useConfirm'
 import { drag } from '@/composables/useJobDrag'
 import { resize } from '@/composables/useJobResize'
+import { rememberWorkDays } from '@/composables/useWorkingHours'
+import { useStoredToggle } from '@/composables/useStoredToggle'
 import {
   loadSchedulingSettings,
   overlapsAreConflicts,
@@ -29,7 +31,7 @@ import {
 } from '@/composables/useSchedulingSettings'
 import { toast, toastSaved, toastShifted } from '@/composables/useToast'
 import { endAfterMove, type MoveEvent, type ResizeEvent } from '@/utils/calendar'
-import { findConflicts, isMovable, listConflicts } from '@/utils/domain'
+import { findConflicts, isDone, isMovable, listConflicts } from '@/utils/domain'
 import {
   addDays,
   formatDuration,
@@ -141,7 +143,9 @@ const visibleWorkers = ref<number[]>([])
 const workers = computed(() => overview.value?.workers ?? [])
 const workerRefs = computed(() => workers.value.map((w) => w.user))
 /** frei ab je Mitarbeiter – Vorschlag fuer den Beginn eines neuen Auftrags */
-const availability = computed(() => Object.fromEntries(workers.value.map((w) => [w.user.id, w.availableFrom])))
+const availability = computed(() =>
+  Object.fromEntries(workers.value.map((w) => [w.user.id, w.availableFrom])),
+)
 
 const involves = (job: Job, id: number) => job.assignee?.id === id || job.apprentice?.id === id
 
@@ -151,13 +155,19 @@ const liveJobs = computed(() => {
   const { job, active, startsAt, endsAt } = resize
   if (!active || !job || !startsAt || !endsAt) return jobs.value
   return jobs.value.map((item) =>
-    item.id === job.id ? { ...item, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() } : item,
+    item.id === job.id
+      ? { ...item, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() }
+      : item,
   )
 })
+/** Abgeschlossene Auftraege ein-/ausblenden (im Browser gemerkt) – fuer mehr Uebersicht. */
+const hideDone = useStoredToggle('werkstatt_hide_done')
 const shownJobs = computed(() =>
-  selectedWorkerId.value === null
-    ? liveJobs.value
-    : liveJobs.value.filter((job) => involves(job, selectedWorkerId.value!)),
+  liveJobs.value.filter(
+    (job) =>
+      (!hideDone.value || !isDone(job)) &&
+      (selectedWorkerId.value === null || involves(job, selectedWorkerId.value)),
+  ),
 )
 const shownAbsences = computed(() =>
   selectedWorkerId.value === null
@@ -174,7 +184,9 @@ const calendarVisible = computed(() =>
   selectedWorkerId.value === null ? visibleWorkers.value : [selectedWorkerId.value],
 )
 const conflictOptions = computed(() => ({ overlaps: overlapsAreConflicts() }))
-const conflicts = computed(() => findConflicts(shownJobs.value, shownAbsences.value, conflictOptions.value))
+const conflicts = computed(() =>
+  findConflicts(shownJobs.value, shownAbsences.value, conflictOptions.value),
+)
 
 /** Hinweisleiste: wer ist gleichzeitig doppelt eingeplant oder abwesend? */
 const conflictList = computed(() =>
@@ -199,7 +211,8 @@ const parallelBusy = ref(false)
 /** Zeile fuer die Rueckfrage: "Titel · Kunde · Zustaendiger → Di 17.11., 07:30 – 09:00" */
 function shiftLine(job: Job): string {
   const parts = [job.title, job.customer, job.assignee?.fullName].filter(Boolean)
-  const range = job.startsAt && job.endsAt ? formatRange(new Date(job.startsAt), new Date(job.endsAt)) : ''
+  const range =
+    job.startsAt && job.endsAt ? formatRange(new Date(job.startsAt), new Date(job.endsAt)) : ''
   return range ? `${parts.join(' · ')} → ${range}` : parts.join(' · ')
 }
 
@@ -266,6 +279,10 @@ async function load(): Promise<void> {
     if (!overview.value) visibleWorkers.value = nextOverview.workers.map((w) => w.user.id)
     overview.value = nextOverview
     jobs.value = nextJobs
+    rememberWorkDays([
+      ...nextOverview.workers.map((w) => w.user),
+      ...nextJobs.flatMap((job) => [job.assignee, job.apprentice]),
+    ])
     absences.value = nextAbsences
     todos.value = board.filter((job) => !job.scheduled && job.status !== 'erledigt')
   } catch (e) {
@@ -404,6 +421,17 @@ function createForRequest(): void {
     defaults: { startsAt: new Date(request.neededAt), assigneeId: request.user.id },
     requestId: request.id,
   }
+}
+
+/** "Braucht Arbeit" gelesen: ohne Zuteilung entfernen. */
+async function dismissRequest(request: Overview['requests'][number]): Promise<void> {
+  try {
+    await requestsApi.dismiss(request.id)
+    toast(`Anfrage von ${request.user.fullName} entfernt.`, 'success')
+  } catch (e) {
+    toast(errorMessage(e), 'error')
+  }
+  await load()
 }
 
 async function onAssigned(): Promise<void> {
@@ -572,7 +600,8 @@ const absenceDialogRef = ref<{ canDelete: boolean; remove: () => Promise<void> }
 function onKeydown(event: KeyboardEvent): void {
   const target = event.target as HTMLElement | null
   const typing =
-    !!target && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)
+    !!target &&
+    (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)
 
   if (event.key === 'Delete') {
     if (typing) return
@@ -587,7 +616,14 @@ function onKeydown(event: KeyboardEvent): void {
     return
   }
 
-  if (typing || dialog.value || assigning.value || absenceDialog.value !== undefined || planning.value) return
+  if (
+    typing ||
+    dialog.value ||
+    assigning.value ||
+    absenceDialog.value !== undefined ||
+    planning.value
+  )
+    return
 
   if (event.key === 'ArrowLeft') {
     event.preventDefault()
@@ -664,6 +700,21 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
             <option v-for="w in workerRefs" :key="w.id" :value="w.id">{{ w.fullName }}</option>
           </select>
         </label>
+        <button
+          class="btn btn--outline toolbar__done"
+          :aria-pressed="hideDone"
+          :data-tip="
+            hideDone
+              ? 'Abgeschlossene Aufträge wieder anzeigen'
+              : 'Abgeschlossene Aufträge ausblenden'
+          "
+          @click="hideDone = !hideDone"
+        >
+          <AppIcon :name="hideDone ? 'eye-off' : 'eye'" :size="16" />
+          <span class="toolbar__new-label">{{
+            hideDone ? 'Abgeschlossene zeigen' : 'Abgeschlossene ausblenden'
+          }}</span>
+        </button>
         <label
           v-if="auth.isPlanner && parallel !== null"
           class="checkbox toolbar__parallel"
@@ -760,6 +811,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
             :overview="overview"
             :can-plan="auth.isPlanner"
             @assign="assignRequest"
+            @dismiss="dismissRequest"
             @open-job="openJobById"
           />
           <WeekSidebar

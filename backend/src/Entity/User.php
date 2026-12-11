@@ -5,6 +5,7 @@ namespace App\Entity;
 use App\Enum\ThemePreference;
 use App\Enum\UserRole;
 use App\Repository\UserRepository;
+use App\Util\WorkingHours;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
@@ -66,6 +67,17 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(type: 'string', length: 10, enumType: ThemePreference::class, options: ['default' => 'system'])]
     #[Groups(['user:read'])]
     private ThemePreference $theme = ThemePreference::System;
+
+    /**
+     * Eigene Arbeitszeit pro Wochentag (z. B. Teilzeit: Mo–Do bis 15:00),
+     * Format {"1": {"start": "07:30", "end": "15:00"}, ..., "5": null = frei}.
+     * null: es gelten die Arbeitszeiten der Werkstatt (App\Util\WorkingHours).
+     *
+     * @var array<string, array{start: string, end: string}|null>|null
+     */
+    #[ORM\Column(type: 'json', nullable: true)]
+    #[Groups(['user:read', 'user:ref'])]
+    private ?array $workDays = null;
 
     public function __construct()
     {
@@ -242,5 +254,42 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         $this->theme = $theme;
 
         return $this;
+    }
+
+    /** @return array<string, array{start: string, end: string}|null>|null */
+    public function getWorkDays(): ?array
+    {
+        return $this->workDays;
+    }
+
+    /**
+     * @param array<array-key, mixed>|null $workDays
+     *
+     * @throws \DomainException bei ungueltigen Uhrzeiten
+     */
+    public function setWorkDays(?array $workDays): static
+    {
+        if (null !== $workDays) {
+            $error = WorkingHours::invalidWorkDays($workDays);
+            if (null !== $error) {
+                throw new \DomainException($error);
+            }
+            ksort($workDays);
+            $workDays = array_combine(array_map('strval', array_keys($workDays)), array_values($workDays));
+        }
+        $this->workDays = $workDays;
+
+        return $this;
+    }
+
+    /**
+     * Arbeitstage fuer die Zeitberechnung (siehe WorkingHours::personal) –
+     * null: Arbeitszeit der Werkstatt.
+     *
+     * @return array<int, array{0: string, 1: string}>|null
+     */
+    public function workingDays(): ?array
+    {
+        return WorkingHours::personal($this->workDays);
     }
 }

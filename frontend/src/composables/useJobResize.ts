@@ -73,16 +73,17 @@ function onMove(event: PointerEvent): void {
   const minutes = Math.min(Math.max(Math.round(rawMinutes / SNAP) * SNAP, 0), maxMinutes)
   // Rand nicht in den Feierabend: Ende hoechstens Arbeitsschluss, Beginn nur in der Arbeitszeit.
   const raw = gridMoment(targetDay, minutes)
-  const moment = resize.edge === 'end' ? workEndBefore(raw) : workStart(raw)
-  if (!moment || (resize.edge === 'start' && !canStartAt(moment))) return
+  const person = job.assignee?.id
+  const moment = resize.edge === 'end' ? workEndBefore(raw, person) : workStart(raw, person)
+  if (!moment || (resize.edge === 'start' && !canStartAt(moment, person))) return
 
   const start = new Date(job.startsAt)
   const end = new Date(job.endsAt)
   const min = MIN_MINUTES * 60_000
   const [startsAt, endsAt] =
     resize.edge === 'end'
-      ? fitToWork(start, new Date(Math.max(moment.getTime(), start.getTime() + min)))
-      : fitToWork(new Date(Math.min(moment.getTime(), end.getTime() - min)), end)
+      ? fitToWork(start, new Date(Math.max(moment.getTime(), start.getTime() + min)), person)
+      : fitToWork(new Date(Math.min(moment.getTime(), end.getTime() - min)), end, person)
   // Rand in der Mittagspause: an den Pausenrand legen (wie das Backend).
   resize.startsAt = startsAt
   resize.endsAt = endsAt

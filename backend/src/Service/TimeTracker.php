@@ -75,7 +75,7 @@ class TimeTracker
             $worker = $this->workerFor($user, $job);
             $this->em->refresh($worker, LockMode::PESSIMISTIC_WRITE);
             $now = $this->now();
-            $this->assertNotAfterHours();
+            $this->assertNotAfterHours($worker);
 
             foreach ($this->runningOf($worker, $now) as $running) {
                 if ($running->getJob() === $job) {
@@ -85,9 +85,11 @@ class TimeTracker
             }
 
             if (!$job->isScheduled()) {
-                // Ab jetzt (vor Arbeitsbeginn: ab Arbeitsbeginn) in den Kalender.
-                $from = WorkingHours::nextWorkingMoment($now);
-                $job->schedule($from->setTime((int) $from->format('H'), (int) $from->format('i')));
+                // Arbeiter stempeln nur an, was bei ihnen im Kalender steht.
+                if (!$user->getRole()->plans()) {
+                    throw new WorkflowException('Diese Arbeit steht noch nicht in deinem Kalender – anstempeln geht erst, wenn sie eingeplant ist.');
+                }
+                $this->scheduleFromNow($job, $worker);
             }
             $this->rememberPlannedMinutes($job);
             $this->em->persist(new TimeEntry($worker, $job, $now));
@@ -97,32 +99,35 @@ class TimeTracker
         return $job;
     }
 
+    /** Ab jetzt (vor Arbeitsbeginn: ab Arbeitsbeginn) in den Kalender der Person. */
+    public function scheduleFromNow(Job $job, User $worker): void
+    {
+        $from = WorkingHours::nextWorkingMoment($this->now(), $worker->workingDays());
+        $job->schedule($from->setTime((int) $from->format('H'), (int) $from->format('i')));
+    }
+
     /**
      * Nach Feierabend und am Wochenende startet keine Zeit (vor Arbeitsbeginn
      * schon – sie zaehlt ab dem Start).
      *
      * @throws WorkflowException
      */
-    public function assertNotAfterHours(): void
+    public function assertNotAfterHours(User $worker): void
     {
         $now = $this->now();
-        $dayEnd = WorkingHours::dayEnd($now);
+        $days = $worker->workingDays();
+        $dayEnd = WorkingHours::dayEnd($now, $days);
         if (null === $dayEnd || $now >= $dayEnd) {
-            throw new WorkflowException(sprintf('Feierabend – die Zeiterfassung startet erst wieder zur Arbeitszeit (%s).', WorkingHours::summary()));
+            throw new WorkflowException(sprintf('Feierabend – die Zeiterfassung startet erst wieder zur Arbeitszeit (%s).', WorkingHours::summary($days)));
         }
     }
 
-    /** Fuer wen laeuft die Zeit? Nicht zugeteilte Arbeit uebernimmt, wer sie startet. */
+    /** Fuer wen laeuft die Zeit? Die Planung startet fuer den Zustaendigen. */
     private function workerFor(User $user, Job $job): User
     {
         $assignee = $job->getAssignee();
         if (null === $assignee) {
-            if (!$user->getRole()->worksInWorkshop()) {
-                throw new WorkflowException('Diese Arbeit ist noch niemandem zugeteilt. Bitte zuerst einen Arbeiter zuteilen.');
-            }
-            $job->setAssignee($user);
-
-            return $user;
+            throw new WorkflowException('Diese Arbeit ist noch niemandem zugeteilt. Bitte zuerst einen Arbeiter zuteilen.');
         }
         if ($job->involves($user)) {
             return $user;
@@ -269,18 +274,14 @@ class TimeTracker
     public function resumeAfterBreaks(): int
     {
         $now = $this->now();
-        $dayEnd = WorkingHours::dayEnd($now);
-        if (null === $dayEnd || $now >= $dayEnd) {
-            return 0;
-        }
-
         $resumed = 0;
         foreach ($this->entries->findAutoClosedSince($now->setTime(0, 0)) as $entry) {
             $break = $entry->breakToResumeAfter();
             $user = $entry->getUser();
             $job = $entry->getJob();
-            if (null === $break || null === $user || $now < $break[1] || $job->isDone()
-                || $this->entries->hasStartedSince($user, $break[0])) {
+            $dayEnd = null === $user ? null : WorkingHours::dayEnd($now, $user->workingDays());
+            if (null === $break || null === $user || null === $dayEnd || $now < $break[1] || $now >= $dayEnd
+                || $job->isDone() || $this->entries->hasStartedSince($user, $break[0])) {
                 continue;
             }
             $this->em->persist(new TimeEntry($user, $job, $break[1]));

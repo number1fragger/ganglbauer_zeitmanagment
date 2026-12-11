@@ -563,18 +563,87 @@ final class ExtensionsApiTest extends ApiTestCase
         self::assertFalse($later['running']);
     }
 
-    public function testWorkerStartsAFreeTodoOnTheSide(): void
+    public function testWorkerOnlyStartsWhatIsInHisCalendar(): void
     {
-        $todo = $this->createJob(['title' => 'Öl nachfüllen', 'assigneeId' => null, 'plannedMinutes' => 45]);
-        $this->api('GET', '/api/jobs/free', $this->chef, expected: 403);
-        self::assertSame([$todo['id']], array_column($this->api('GET', '/api/jobs/free', $this->worker), 'id'));
+        $this->at('2026-09-28 09:00');
+        $free = $this->createJob(['title' => 'Öl nachfüllen', 'assigneeId' => null]);
+        $this->api('GET', "/api/jobs/{$free['id']}", $this->worker, expected: 403);
+        $this->api('POST', "/api/jobs/{$free['id']}/start", $this->worker, expected: 403);
+        self::assertSame([], array_column($this->api('GET', '/api/jobs/board', $this->worker), 'id'), 'nur zugeteilte To-dos');
 
-        $this->at('2026-09-28 13:17:30');
-        $started = $this->api('POST', "/api/jobs/{$todo['id']}/start", $this->worker);
-        self::assertSame($this->worker->getId(), $started['assignee']['id']);
-        self::assertSame('2026-09-28T13:17:00+02:00', $started['startsAt']);
-        self::assertSame('2026-09-28T14:02:00+02:00', $started['endsAt']);
-        self::assertSame([], $this->api('GET', '/api/jobs/free', $this->worker));
+        $todo = $this->createJob(['title' => 'Reifen', 'plannedMinutes' => 45]);
+        self::assertSame([$todo['id']], array_column($this->api('GET', '/api/jobs/board', $this->worker), 'id'));
+        $refused = $this->api('POST', "/api/jobs/{$todo['id']}/start", $this->worker, expected: 409);
+        self::assertStringContainsString('noch nicht in deinem Kalender', $refused['title']);
+
+        $this->api('PUT', "/api/jobs/{$todo['id']}/schedule", $this->chef, ['startsAt' => '2026-09-28T09:00:00+02:00']);
+        self::assertTrue($this->api('POST', "/api/jobs/{$todo['id']}/start", $this->worker)['running']);
+
+        // Die Planung darf auch Ungeplantes starten – es kommt ab jetzt in den Kalender.
+        $other = $this->createJob(['title' => 'Kette', 'plannedMinutes' => 30]);
+        $started = $this->api('POST', "/api/jobs/{$other['id']}/start", $this->chef);
+        self::assertSame('2026-09-28T09:00:00+02:00', $started['startsAt']);
+    }
+
+    public function testNotificationsAndRequestsCanBeRemoved(): void
+    {
+        $job = $this->createJob(['title' => 'Motor', 'startsAt' => '2026-09-28T08:00:00+02:00', 'minutes' => 60]);
+        $this->createJob(['title' => 'Bremse', 'startsAt' => '2026-09-29T08:00:00+02:00', 'minutes' => 60]);
+        $mine = $this->api('GET', '/api/notifications', $this->worker);
+        self::assertCount(2, $mine);
+
+        $this->api('DELETE', "/api/notifications/{$mine[0]['id']}", $this->otherWorker, expected: 403);
+        $this->api('DELETE', "/api/notifications/{$mine[0]['id']}", $this->worker, expected: 204);
+        self::assertSame([$mine[1]['id']], array_column($this->api('GET', '/api/notifications', $this->worker), 'id'));
+        $this->api('DELETE', '/api/notifications/read', $this->worker, expected: 204);
+        self::assertCount(1, $this->api('GET', '/api/notifications', $this->worker), 'ungelesene bleiben');
+        $this->api('POST', '/api/notifications/read', $this->worker, expected: 204);
+        $this->api('DELETE', '/api/notifications/read', $this->worker, expected: 204);
+        self::assertSame([], $this->api('GET', '/api/notifications', $this->worker));
+
+        // Eine geloeschte Zeitueberschreitung kommt nicht wieder.
+        $this->at('2026-09-28 08:00');
+        $this->api('POST', "/api/jobs/{$job['id']}/start", $this->worker);
+        $this->at('2026-09-28 09:05');
+        $overrun = $this->api('GET', '/api/notifications', $this->chef);
+        self::assertCount(1, $overrun);
+        $this->api('DELETE', "/api/notifications/{$overrun[0]['id']}", $this->chef, expected: 204);
+        $this->at('2026-09-28 09:30');
+        self::assertSame([], $this->api('GET', '/api/notifications', $this->chef));
+
+        // "Braucht Arbeit" entfernen, ohne zuzuteilen.
+        $request = $this->api('POST', '/api/work-requests', $this->worker, ['neededAt' => '2026-09-29T07:30:00+02:00'], 201);
+        $this->api('POST', "/api/work-requests/{$request['id']}/dismiss", $this->worker, expected: 403);
+        $this->api('POST', "/api/work-requests/{$request['id']}/dismiss", $this->secretary, expected: 204);
+        self::assertSame([], $this->api('GET', '/api/overview', $this->chef)['requests']);
+        self::assertNull($this->api('GET', '/api/work-requests/mine', $this->worker));
+    }
+
+    /** Teilzeit: Mo–Do bis 15:00, Freitag normal. */
+    public function testPartTimeWorkerHasOwnHours(): void
+    {
+        $hours = ['1' => ['start' => '07:30', 'end' => '15:00'], '2' => ['start' => '07:30', 'end' => '15:00'], '3' => ['start' => '07:30', 'end' => '15:00'], '4' => ['start' => '07:30', 'end' => '15:00'], '5' => ['start' => '07:30', 'end' => '13:15']];
+        $saved = $this->api('PUT', "/api/users/{$this->worker->getId()}", $this->chef, ['firstName' => 'Anton', 'lastName' => 'Huber', 'role' => 'arbeiter', 'weeklyHours' => 30.5, 'workDays' => $hours]);
+        self::assertSame($hours, $saved['workDays']);
+        $this->api('PUT', "/api/users/{$this->worker->getId()}", $this->chef, ['firstName' => 'Anton', 'lastName' => 'Huber', 'role' => 'arbeiter', 'workDays' => ['1' => ['start' => '15:00', 'end' => '07:30']]], 422);
+
+        // 3 h ab Montag 13:00 enden fuer ihn erst Dienstag 08:30 (Feierabend 15:00).
+        $job = $this->createJob(['title' => 'Hydraulik', 'startsAt' => '2026-09-28T13:00:00+02:00', 'durationMinutes' => 180]);
+        self::assertSame('2026-09-29T08:30:00+02:00', $job['endsAt']);
+        self::assertSame(180, $job['workMinutes']);
+        self::assertSame(['start' => '07:30', 'end' => '15:00'], $job['assignee']['workDays']['1']);
+
+        // Nach 15:00 nichts eintragen; der Kollege mit normaler Zeit darf.
+        $this->api('POST', '/api/jobs', $this->chef, ['title' => 'Spät', 'assigneeId' => $this->worker->getId(), 'startsAt' => '2026-09-28T15:30:00+02:00', 'endsAt' => '2026-09-28T16:00:00+02:00'], 422);
+        $this->createJob(['title' => 'Spät', 'startsAt' => '2026-09-28T15:30:00+02:00', 'minutes' => 30, 'assigneeId' => $this->otherWorker->getId()]);
+
+        // Die Zeit stoppt um 15:00, danach startet sie nicht mehr.
+        $this->at('2026-09-28 13:00');
+        $this->api('POST', "/api/jobs/{$job['id']}/start", $this->worker);
+        $this->at('2026-09-28 16:00');
+        self::assertSame(120, $this->api('GET', "/api/jobs/{$job['id']}", $this->chef)['actualMinutes']);
+        $this->at('2026-09-28 15:10');
+        $this->api('POST', "/api/jobs/{$job['id']}/start", $this->worker, expected: 409);
     }
 
     public function testWorkRequestWithFreeTime(): void

@@ -9,7 +9,11 @@ export interface UserRef {
   shortName: string
   initials: string
   role?: Role
+  /** Eigene Arbeitszeit pro ISO-Wochentag ("1" = Montag, fehlt/null = frei); null = die der Werkstatt. */
+  workDays?: WorkDays | null
 }
+
+export type WorkDays = Record<string, { start: string; end: string } | null>
 
 export interface User extends UserRef {
   username: string
@@ -238,6 +242,7 @@ export interface UserInput {
   weeklyHours: number
   active: boolean
   password?: string
+  workDays: WorkDays | null
 }
 
 export type AbsenceType = 'urlaub' | 'arzttermin' | 'persoenlich' | 'berufsschule' | (string & {})

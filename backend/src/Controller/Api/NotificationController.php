@@ -2,6 +2,7 @@
 
 namespace App\Controller\Api;
 
+use App\Entity\Notification;
 use App\Repository\NotificationRepository;
 use App\Service\Notifier;
 use App\Service\TimeTracker;
@@ -40,6 +41,31 @@ final class NotificationController extends AbstractApiController
         $now = $this->clock->now();
         foreach ($this->notifications->findUnreadFor($this->currentUser()) as $notification) {
             $notification->markRead($now);
+        }
+        $this->em->flush();
+
+        return $this->noContent();
+    }
+
+    /** Eine Meldung loeschen. */
+    #[Route('/{id}', name: 'api_notifications_delete', methods: ['DELETE'], requirements: ['id' => '\d+'])]
+    public function delete(Notification $notification): JsonResponse
+    {
+        if ($notification->getUser() !== $this->currentUser()) {
+            throw $this->createAccessDeniedException('Diese Meldung gehört einer anderen Person.');
+        }
+        $notification->dismiss();
+        $this->em->flush();
+
+        return $this->noContent();
+    }
+
+    /** Alle gelesenen Meldungen loeschen. */
+    #[Route('/read', name: 'api_notifications_delete_read', methods: ['DELETE'])]
+    public function deleteRead(): JsonResponse
+    {
+        foreach ($this->notifications->findReadFor($this->currentUser()) as $notification) {
+            $notification->dismiss();
         }
         $this->em->flush();
 

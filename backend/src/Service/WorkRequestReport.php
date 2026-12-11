@@ -105,6 +105,7 @@ class WorkRequestReport
             WorkRequestStatus::Withdrawn => ++$row['withdrawn'],
             WorkRequestStatus::Fulfilled => ++$row['fulfilled'],
             WorkRequestStatus::Open => ++$row['open'],
+            WorkRequestStatus::Dismissed => null, // zaehlt nur bei den Anfragen
         };
 
         if (WorkRequestStatus::Withdrawn !== $request->getStatus()) {

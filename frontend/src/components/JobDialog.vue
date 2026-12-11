@@ -14,6 +14,8 @@ import {
   workingHours,
   workStart,
   workTimeWarnings,
+  rememberWorkDays,
+  describeHours,
 } from '@/composables/useWorkingHours'
 import { useAuthStore } from '@/stores/auth'
 import { DEFAULT_SLOT_MINUTES } from '@/utils/calendar'
@@ -80,18 +82,23 @@ const canEdit = computed(() => auth.isPlanner)
 const done = computed(() => current.value !== null && isDone(current.value))
 const started = computed(() => current.value?.started ?? false)
 
+// Bei eigener Arbeitszeit (Teilzeit) rechnet alles mit der des Zustaendigen.
+rememberWorkDays(props.workers)
+const initialPerson = props.job?.assignee?.id ?? props.defaults?.assigneeId ?? null
 const initialStart = props.job?.startsAt
   ? new Date(props.job.startsAt)
   : props.defaults?.startsAt
-    ? nextWorkStart(props.defaults.startsAt) // Klick in Pause oder Feierabend -> naechster Arbeitsbeginn
+    ? nextWorkStart(props.defaults.startsAt, initialPerson) // Klick in Pause oder Feierabend -> naechster Arbeitsbeginn
     : null
 const initialEnd = props.job?.endsAt
   ? new Date(props.job.endsAt)
   : initialStart
-    ? workEnd(initialStart, DEFAULT_SLOT_MINUTES)
+    ? workEnd(initialStart, DEFAULT_SLOT_MINUTES, initialPerson)
     : null
 const initialMinutes =
-  initialStart && initialEnd ? workDuration(initialStart, initialEnd) : DEFAULT_SLOT_MINUTES
+  initialStart && initialEnd
+    ? workDuration(initialStart, initialEnd, initialPerson)
+    : DEFAULT_SLOT_MINUTES
 
 /** Minuten -> Stunden als Kommazahl fuer das Eingabefeld (3,25 h). */
 const toHours = (minutes: number) => Math.round((minutes / 60) * 100) / 100
@@ -162,7 +169,7 @@ const calendarInfo = computed(() => {
   const end = new Date(form.endsAt)
   if (!(end > start)) return 'Das Ende muss nach dem Beginn liegen.'
   const days = spanDays(start, end)
-  const work = workDuration(start, end)
+  const work = workDuration(start, end, form.assigneeId)
   const clock = Math.round((end.getTime() - start.getTime()) / 60_000)
   const parts = [`${formatDuration(work * 60)} Arbeitszeit`]
   if (days > 1) parts.push(`über ${days} Kalendertage`)
@@ -191,16 +198,16 @@ function nextHalfHour(): Date {
 
 /** Vorschlag: ab der naechsten halben Stunde in der Arbeitszeit, fruehestens wenn der Zustaendige frei ist. */
 function suggestedStart(): Date {
-  const start = nextWorkStart(nextHalfHour())
+  const start = nextWorkStart(nextHalfHour(), form.assigneeId)
   const free = form.assigneeId !== null ? props.availability?.[form.assigneeId] : undefined
-  return free && new Date(free) > start ? nextWorkStart(new Date(free)) : start
+  return free && new Date(free) > start ? nextWorkStart(new Date(free), form.assigneeId) : start
 }
 
 /** Beginn setzen, Dauer behalten, Ende nachziehen. */
 function applyStart(start: Date): void {
   const minutes = durationMinutes.value ?? DEFAULT_SLOT_MINUTES
   form.startsAt = toLocalInput(start)
-  form.endsAt = toLocalInput(workEnd(start, minutes))
+  form.endsAt = toLocalInput(workEnd(start, minutes, form.assigneeId))
 }
 
 // Anderen Mitarbeiter gewaehlt: der Vorschlag richtet sich nach dessen freier Zeit.
@@ -222,10 +229,12 @@ const plannedMinutes = computed(() => {
 watch(plannedMinutes, (minutes) => {
   if (!form.scheduled || durationTouched.value || !minutes || !form.startsAt) return
   form.durationHours = toHours(minutes)
-  form.endsAt = toLocalInput(workEnd(new Date(form.startsAt), minutes))
+  form.endsAt = toLocalInput(workEnd(new Date(form.startsAt), minutes, form.assigneeId))
 })
 
-const hoursSummary = computed(() => workingHours.value?.summary ?? '')
+const hoursSummary = computed(
+  () => describeHours(form.assigneeId) ?? workingHours.value?.summary ?? '',
+)
 
 const durationMinutes = computed(() => {
   const hours = Number(form.durationHours)
@@ -236,10 +245,10 @@ const durationMinutes = computed(() => {
 function onStartChange(): void {
   if (!form.startsAt) return
   startTouched.value = true
-  const start = workStart(new Date(form.startsAt)) // nicht in der Mittagspause beginnen
+  const start = workStart(new Date(form.startsAt), form.assigneeId) // nicht in der Mittagspause beginnen
   const minutes = durationMinutes.value ?? DEFAULT_SLOT_MINUTES
   form.startsAt = toLocalInput(start)
-  form.endsAt = toLocalInput(workEnd(start, minutes))
+  form.endsAt = toLocalInput(workEnd(start, minutes, form.assigneeId))
   form.durationHours = toHours(minutes)
 }
 
@@ -250,16 +259,18 @@ function onEndChange(): void {
   const start = new Date(form.startsAt)
   const typed = new Date(form.endsAt)
   if (typed <= start) return
-  const end = fitToWork(start, typed)[1] // nicht in der Mittagspause enden
+  const end = fitToWork(start, typed, form.assigneeId)[1] // nicht in der Mittagspause enden
   form.endsAt = toLocalInput(end)
-  form.durationHours = toHours(workDuration(start, end))
+  form.durationHours = toHours(workDuration(start, end, form.assigneeId))
 }
 
 /** Dauer geaendert: das Ende wird ab dem Beginn neu berechnet. */
 function onDurationChange(): void {
   if (!form.startsAt || durationMinutes.value === null) return
   durationTouched.value = true
-  form.endsAt = toLocalInput(workEnd(new Date(form.startsAt), durationMinutes.value))
+  form.endsAt = toLocalInput(
+    workEnd(new Date(form.startsAt), durationMinutes.value, form.assigneeId),
+  )
 }
 
 // ---- Hinweise vor dem Speichern ----------------------------------------------
@@ -317,7 +328,10 @@ const warnings = computed<ScheduleWarning[]>(() => {
   const start = new Date(form.startsAt)
   const end = new Date(form.endsAt)
   if (!(end > start)) return []
-  return workTimeWarnings(start, end).map((message) => ({ type: 'arbeitszeit', message }))
+  return workTimeWarnings(start, end, form.assigneeId).map((message) => ({
+    type: 'arbeitszeit',
+    message,
+  }))
 })
 
 /** Der Auftrag selbst wird verschoben: neuer Termin, sonst nichts. */

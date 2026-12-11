@@ -163,6 +163,14 @@ class WorkRequest
         return $this;
     }
 
+    /** Die Planung hat die Anfrage gelesen und entfernt (ohne Zuteilung). */
+    public function dismiss(): static
+    {
+        $this->status = WorkRequestStatus::Dismissed;
+
+        return $this;
+    }
+
     public function withdraw(): static
     {
         $this->status = WorkRequestStatus::Withdrawn;

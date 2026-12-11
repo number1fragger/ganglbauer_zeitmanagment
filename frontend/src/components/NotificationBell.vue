@@ -82,6 +82,13 @@ function toggle(): void {
           >
             Am Gerät benachrichtigen
           </button>
+          <button
+            v-if="items.some((item) => item.readAt)"
+            class="link bell__clear"
+            @click="notifications.removeRead()"
+          >
+            Gelesene löschen
+          </button>
         </header>
         <ul v-if="items.length" class="bell__list">
           <li
@@ -103,6 +110,14 @@ function toggle(): void {
               {{ item.message }}
               <small class="muted">{{ formatDateTimeShort(new Date(item.createdAt)) }}</small>
             </span>
+            <button
+              class="bell__remove"
+              aria-label="Meldung löschen"
+              data-tip="Löschen"
+              @click="notifications.remove(item.id)"
+            >
+              <AppIcon name="x" :size="14" />
+            </button>
           </li>
         </ul>
         <p v-else class="muted bell__empty">Keine Meldungen.</p>
@@ -210,6 +225,35 @@ function toggle(): void {
 .bell__item > :first-child {
   flex: none;
   margin-top: 2px;
+}
+
+.bell__item > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.bell__remove {
+  flex: none;
+  align-self: flex-start;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.bell__remove:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.bell__clear {
+  margin-left: auto;
 }
 
 .bell__item small {

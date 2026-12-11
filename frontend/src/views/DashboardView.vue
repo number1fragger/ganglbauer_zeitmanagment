@@ -12,7 +12,7 @@ import PriorityChip from '@/components/PriorityChip.vue'
 import StatusChip from '@/components/StatusChip.vue'
 import { useNow } from '@/composables/useNow'
 import { toast } from '@/composables/useToast'
-import { describeFreeTime } from '@/composables/useWorkingHours'
+import { describeFreeTime, rememberWorkDays } from '@/composables/useWorkingHours'
 import { useAuthStore } from '@/stores/auth'
 import { isDone, priorityWeight } from '@/utils/domain'
 import {
@@ -47,6 +47,7 @@ async function load(): Promise<void> {
       jobsApi.board({ doneDays: 0 }),
     ])
     overview.value = o
+    rememberWorkDays(o.workers.map((w) => w.user))
     today.value = t
     backlog.value = b.filter((job) => !job.scheduled)
     error.value = ''
@@ -79,7 +80,9 @@ const dateLabel = computed(() =>
 const workers = computed(() => overview.value?.workers ?? [])
 const workerRefs = computed(() => workers.value.map((w) => w.user))
 /** frei ab je Mitarbeiter – Vorschlag fuer den Beginn eines neuen Auftrags */
-const availability = computed(() => Object.fromEntries(workers.value.map((w) => [w.user.id, w.availableFrom])))
+const availability = computed(() =>
+  Object.fromEntries(workers.value.map((w) => [w.user.id, w.availableFrom])),
+)
 const runningCount = computed(() => workers.value.filter((w) => w.current).length)
 
 const elapsed = (since: string) =>
@@ -127,7 +130,10 @@ async function stopWorker(worker: Overview['workers'][number]): Promise<void> {
   stopping.value = worker.user.id
   try {
     const job = await jobsApi.pause(worker.current.jobId)
-    toast(`Zeit von ${worker.user.shortName} gestoppt. Bisher an „${job.title}“: ${formatDuration(job.actualSeconds)}.`, 'success')
+    toast(
+      `Zeit von ${worker.user.shortName} gestoppt. Bisher an „${job.title}“: ${formatDuration(job.actualSeconds)}.`,
+      'success',
+    )
     await load()
   } catch (e) {
     toast(errorMessage(e), 'error')
@@ -152,6 +158,17 @@ function createForRequest(): void {
     defaults: { startsAt: new Date(request.neededAt), assigneeId: request.user.id },
     requestId: request.id,
   }
+}
+
+/** "Braucht Arbeit" gelesen: ohne Zuteilung entfernen. */
+async function dismissRequest(request: Overview['requests'][number]): Promise<void> {
+  try {
+    await requestsApi.dismiss(request.id)
+    toast(`Anfrage von ${request.user.fullName} entfernt.`, 'success')
+  } catch (e) {
+    toast(errorMessage(e), 'error')
+  }
+  await load()
 }
 
 async function onAssigned(): Promise<void> {
@@ -325,9 +342,7 @@ async function onSaved(): Promise<void> {
               <AppIcon name="calendar-off" :size="16" />
               <span>
                 <strong>{{ c.worker }} ist abwesend ({{ c.absence.label }})</strong>
-                <small
-                  >„{{ c.job.title }}“ ist trotzdem eingeplant · {{ c.absence.period }}</small
-                >
+                <small>„{{ c.job.title }}“ ist trotzdem eingeplant · {{ c.absence.period }}</small>
               </span>
               <button class="btn btn--small btn--outline" @click="openJob(c.job.id)">Lösen</button>
             </li>
@@ -342,10 +357,24 @@ async function onSaved(): Promise<void> {
                 <strong>{{ r.user.fullName }} braucht Arbeit</strong>
                 <small
                   >ab {{ describeMoment(new Date(r.neededAt))
-                  }}<template v-if="r.freeUntil"> · {{ describeFreeTime(new Date(r.neededAt), new Date(r.freeUntil)) }}</template></small
+                  }}<template v-if="r.freeUntil">
+                    ·
+                    {{
+                      describeFreeTime(new Date(r.neededAt), new Date(r.freeUntil), r.user.id)
+                    }}</template
+                  ></small
                 >
               </span>
-              <button class="btn btn--small btn--primary" @click="assign(r)">Zuteilen</button>
+              <span class="notice__actions">
+                <button
+                  class="btn btn--small btn--ghost"
+                  data-tip="Gelesen – ohne Zuteilung entfernen"
+                  @click="dismissRequest(r)"
+                >
+                  Entfernen
+                </button>
+                <button class="btn btn--small btn--primary" @click="assign(r)">Zuteilen</button>
+              </span>
             </li>
           </ul>
           <p v-else-if="!loading" class="empty panel__empty">Alles im grünen Bereich.</p>
@@ -608,6 +637,12 @@ async function onSaved(): Promise<void> {
   gap: 12px;
   padding: 12px 18px;
   border-bottom: 1px solid var(--grid);
+}
+
+.notice__actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
 }
 
 .notice > .icon {

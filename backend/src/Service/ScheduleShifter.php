@@ -75,7 +75,7 @@ class ScheduleShifter
             return [];
         }
 
-        $grown = new Booking((int) $job->getId(), $start, $end, $this->personIds($job->getPeople()), true);
+        $grown = new Booking((int) $job->getId(), $start, $end, $this->personIds($job->getPeople()), true, $job->workingDays());
         $bookings = [];
         $byKey = [];
         foreach ($this->jobs->findScheduledEndingAfter($start) as $other) {
@@ -109,7 +109,7 @@ class ScheduleShifter
         }
 
         $editedKey = (int) $job?->getId();
-        $bookings = [new Booking($editedKey, $start, $end, $persons)];
+        $bookings = [new Booking($editedKey, $start, $end, $persons, days: $assignee?->workingDays())];
         $byKey = [];
         foreach ($this->jobs->findScheduledEndingAfter($start) as $other) {
             if ($other === $job || (null !== $job && null !== $job->getId() && $other->getId() === $job->getId())) {
@@ -166,7 +166,7 @@ class ScheduleShifter
 
         $fixed = JobStatus::Open !== $job->getStatus() || $start < $anchor;
 
-        return new Booking((int) $job->getId(), $start, $end, $this->personIds($job->getPeople()), $fixed);
+        return new Booking((int) $job->getId(), $start, $end, $this->personIds($job->getPeople()), $fixed, $job->workingDays());
     }
 
     /**

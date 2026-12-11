@@ -170,11 +170,11 @@ final class ScheduleSolver
      */
     private function place(Booking $booking, \DateTimeImmutable $after, array $obstacles, array $absences): Booking
     {
-        $minutes = max(1, WorkingHours::durationMinutes($booking->start, $booking->end));
-        $start = WorkingHours::nextWorkingMoment($after);
+        $minutes = max(1, WorkingHours::durationMinutes($booking->start, $booking->end, $booking->days));
+        $start = WorkingHours::nextWorkingMoment($after, $booking->days);
 
         for ($i = 0; $i < $this->maxIterations; ++$i) {
-            $end = WorkingHours::endFor($start, $minutes);
+            $end = WorkingHours::endFor($start, $minutes, $booking->days);
             $candidate = $booking->withTimes($start, $end);
 
             $until = $this->blocker($candidate, $obstacles)?->end;
@@ -187,7 +187,7 @@ final class ScheduleSolver
             if (null === $until) {
                 return $candidate;
             }
-            $start = WorkingHours::nextWorkingMoment($until);
+            $start = WorkingHours::nextWorkingMoment($until, $booking->days);
         }
 
         throw new InvalidInputException('Es wurde kein freier Termin gefunden, an den die Arbeit verschoben werden kann.');

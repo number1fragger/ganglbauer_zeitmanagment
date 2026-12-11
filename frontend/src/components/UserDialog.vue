@@ -2,10 +2,11 @@
 import { computed, reactive, ref } from 'vue'
 import { usersApi } from '@/api'
 import { errorMessage } from '@/api/http'
-import type { User, UserInput } from '@/api/types'
+import type { User, UserInput, WorkDays } from '@/api/types'
 import { confirmAction } from '@/composables/useConfirm'
 import { toast } from '@/composables/useToast'
-import { roleOf, roles } from '@/utils/domain'
+import { roleOf, roles, worksInWorkshop } from '@/utils/domain'
+import { describeWorkDays, workingHours } from '@/composables/useWorkingHours'
 import AppIcon from './AppIcon.vue'
 import BaseModal from './BaseModal.vue'
 
@@ -20,6 +21,42 @@ const form = reactive({
   weeklyHours: props.user?.weeklyHours ?? 38.5,
   active: props.user?.active ?? true,
   password: '',
+})
+
+/**
+ * Eigene Arbeitszeit (z. B. Teilzeit: Mo–Do bis 15:00, Freitag normal).
+ * Vorbelegt mit der Arbeitszeit der Werkstatt; Mittagspause gilt fuer alle.
+ */
+const DAY_NAMES = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag']
+const workshopDays = workingHours.value?.days ?? {}
+const ownHours = ref(!!props.user?.workDays)
+const week = reactive(
+  DAY_NAMES.map((name, i) => {
+    const key = String(i + 1)
+    const own = props.user?.workDays ? props.user.workDays[key] : undefined
+    const base = workshopDays[key]
+    return {
+      key,
+      name,
+      works: own !== undefined ? own !== null : !!base,
+      start: own?.start ?? base?.start ?? '07:30',
+      end: own?.end ?? base?.end ?? '17:00',
+      // Wochenende nur zeigen, wenn dort gearbeitet wird.
+      shown: !!base || !!own,
+    }
+  }),
+)
+const showsHours = computed(() => worksInWorkshop(form.role))
+
+function workDays(): WorkDays | null {
+  if (!showsHours.value || !ownHours.value) return null
+  return Object.fromEntries(
+    week.map((d) => [d.key, d.works ? { start: d.start, end: d.end } : null]),
+  )
+}
+const hoursPreview = computed(() => {
+  const days = workDays()
+  return days ? describeWorkDays(days) || 'keine Arbeitstage' : ''
 })
 
 const error = ref('')
@@ -87,6 +124,7 @@ async function save(): Promise<void> {
     role: form.role,
     weeklyHours: Number(form.weeklyHours),
     active: form.active,
+    workDays: workDays(),
     ...(form.password ? { password: form.password } : {}),
   }
 
@@ -107,14 +145,22 @@ async function save(): Promise<void> {
 <template>
   <BaseModal
     :title="user ? 'Benutzer bearbeiten' : 'Benutzer anlegen'"
-    :subtitle="user ? `Angemeldet als ${user.username}` : 'Zugang für eine neue Person in der Werkstatt'"
+    :subtitle="
+      user ? `Angemeldet als ${user.username}` : 'Zugang für eine neue Person in der Werkstatt'
+    "
     :width="480"
     @close="emit('close')"
   >
     <form class="user-form" @submit.prevent="save">
       <label v-if="!user" class="field">
         <span class="field__label">Benutzername (z. B. a.huber oder jürgen)</span>
-        <input v-model="form.username" class="input" autocapitalize="none" spellcheck="false" required />
+        <input
+          v-model="form.username"
+          class="input"
+          autocapitalize="none"
+          spellcheck="false"
+          required
+        />
       </label>
 
       <div v-if="!isViewer" class="user-form__pair">
@@ -132,19 +178,70 @@ async function save(): Promise<void> {
         <label class="field">
           <span class="field__label">Rolle</span>
           <select v-model="form.role" class="input" :disabled="isSelf">
-            <option v-for="role in roles" :key="role.value" :value="role.value">{{ role.label }}</option>
+            <option v-for="role in roles" :key="role.value" :value="role.value">
+              {{ role.label }}
+            </option>
           </select>
         </label>
         <label v-if="!isViewer" class="field">
           <span class="field__label">Wochenstunden</span>
-          <input v-model.number="form.weeklyHours" class="input" type="number" min="1" max="60" step="0.5" required />
+          <input
+            v-model.number="form.weeklyHours"
+            class="input"
+            type="number"
+            min="1"
+            max="60"
+            step="0.5"
+            required
+          />
         </label>
       </div>
 
       <p class="field__hint user-form__role-hint">{{ roleOf(form.role).description }}</p>
 
+      <fieldset v-if="showsHours" class="user-form__hours">
+        <label class="user-form__active">
+          <input v-model="ownHours" type="checkbox" />
+          Eigene Arbeitszeit (z. B. Teilzeit) – sonst gilt die der Werkstatt
+        </label>
+        <template v-if="ownHours">
+          <div v-for="day in week.filter((d) => d.shown)" :key="day.key" class="user-form__day">
+            <label class="user-form__day-name">
+              <input v-model="day.works" type="checkbox" />
+              {{ day.name }}
+            </label>
+            <template v-if="day.works">
+              <input
+                v-model="day.start"
+                class="input"
+                type="time"
+                step="900"
+                required
+                :aria-label="`${day.name} Beginn`"
+              />
+              <span>bis</span>
+              <input
+                v-model="day.end"
+                class="input"
+                type="time"
+                step="900"
+                required
+                :aria-label="`${day.name} Feierabend`"
+              />
+            </template>
+            <span v-else class="field__hint">frei</span>
+          </div>
+          <p class="field__hint">
+            {{ hoursPreview }} · die Mittagspause gilt wie für alle. Kalender, Planung und
+            Zeiterfassung richten sich danach.
+          </p>
+        </template>
+      </fieldset>
+
       <label class="field">
-        <span class="field__label">{{ user ? 'Neues Passwort (leer lassen = unverändert)' : 'Passwort (mindestens 8 Zeichen)' }}</span>
+        <span class="field__label">{{
+          user ? 'Neues Passwort (leer lassen = unverändert)' : 'Passwort (mindestens 8 Zeichen)'
+        }}</span>
         <input
           v-model="form.password"
           class="input"
@@ -191,6 +288,27 @@ async function save(): Promise<void> {
   grid-auto-columns: 1fr;
   grid-auto-flow: column;
   gap: 16px;
+}
+
+.user-form__hours {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.user-form__day {
+  display: grid;
+  grid-template-columns: 130px minmax(0, 120px) auto minmax(0, 120px);
+  align-items: center;
+  gap: 8px;
+}
+
+.user-form__day-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .user-form__active {

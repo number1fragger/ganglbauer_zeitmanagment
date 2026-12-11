@@ -52,11 +52,11 @@ eintragen) bleibt Sekretärin und Chef vorbehalten.
   ab wie der Zuständige; der Arbeitsabschnitt gehört dann dem Zuständigen
   (`TimeTracker::workerFor`), seine andere laufende Arbeit wird pausiert. Nicht zugeteilte Arbeit
   kann die Planung nicht starten (409).
-- **Freie To-dos:** Aufträge ohne Termin und ohne Zuständigen (`GET /api/jobs/free`) darf jeder
-  Arbeiter und Lehrling ansehen und starten (`JobVoter`). Wer startet, wird zuständig.
-- **Gestartete To-dos kommen in den Kalender:** Wird ein Auftrag ohne Termin gestartet, plant
-  `TimeTracker::start` ihn ab der aktuellen Minute mit Restzeit bzw. geplanten Stunden ein
-  (sonst 60 Minuten) – ohne andere Termine zu verschieben („nebenbei“).
+- **Anstempeln nur laut Kalender:** Arbeiter und Lehrlinge sehen und starten nur Aufträge, bei
+  denen sie eingeteilt sind (`JobVoter`), und starten nur, was einen Termin hat – sonst 409
+  (`TimeTracker::start`). Die Planung darf auch ohne Termin starten; dann plant
+  `TimeTracker::scheduleFromNow` den Auftrag ab der aktuellen Minute mit Restzeit bzw. geplanten
+  Stunden ein (sonst 60 Minuten). Eine eigene Aufgabe mit `start: true` wird genauso eingeplant.
 - **„… braucht Arbeit“ zuteilen:** `AssignRequestDialog` plant ein To-do per
   `PUT /api/jobs/{id}/schedule` (Beginn = gewünschter Zeitpunkt, `changeAssignee`) und erledigt die
   Anfrage (`/fulfil`).
@@ -118,7 +118,7 @@ Tests: `./dev.sh test`
 | Dashboard      | Sekretärin+ | Wer arbeitet gerade woran, heute geplant, Hinweise (Konflikte, Umplanung, Anfragen) |
 | Kalender       | alle¹        | Links die To-do-Liste (Aufträge ohne Termin), rechts Tag/Woche/Monat. Drag & Drop zum Einplanen, mobil als Liste |
 | Aufgaben       | alle¹        | Kanban (Offen / In Bearbeitung / Abgeschlossen), Suche und Filter      |
-| Meine Arbeiten | Arbeiter, Lehrling | Starten, Pausieren, Fortsetzen, Abschließen, eigene Aufgabe anfangen, freie To-dos, „Brauche Arbeit“ (optional „frei bis“) |
+| Meine Arbeiten | Arbeiter, Lehrling | Starten (nur mit Termin), Pausieren, Fortsetzen, Abschließen, eigene Aufgabe anfangen, „Brauche Arbeit“ (optional „frei bis“), Abgeschlossene ausblenden |
 | Auswertung     | Sekretärin+ | Ist-Zeit je Arbeiter, je Tag und aufwändigste Aufträge                 |
 
 Hell/Dunkel/System lässt sich unten in der Seitenleiste (mobil oben) umschalten. Die Wahl
@@ -129,7 +129,9 @@ wird im Browser und im Benutzerkonto gespeichert.
 Die Glocke (Seitenleiste unten, mobil oben; `NotificationBell`, `useNotifications`) fragt alle
 30 Sekunden `GET /api/notifications` ab – eine Abfrage für alle Glocken. Neue Meldungen erscheinen
 als Hinweis und, wenn erlaubt, als Mitteilung am Gerät; beim Öffnen gelten alle als gelesen
-(`POST /api/notifications/read`). Angelegt werden sie von `App\Service\Notifier`:
+(`POST /api/notifications/read`). Gelöscht wird eine einzeln (`DELETE /api/notifications/{id}`)
+oder alle gelesenen (`DELETE /api/notifications/read`); sie bleiben mit `dismissed` gespeichert,
+damit z. B. eine Zeitüberschreitung nicht neu entsteht. Angelegt werden sie von `App\Service\Notifier`:
 
 - **Neue Arbeit** (`neue_arbeit`): wer bei einem Auftrag neu zuständig oder zweite Person wird
   (Anlegen, Bearbeiten, Einplanen mit `changeAssignee`). Wer sich selbst zuteilt, bekommt keine.
@@ -182,9 +184,18 @@ dort „Feierabend – hier nicht möglich“ (`canStartAt`), der untere Rand st
 Arbeitsbeginn. Ein Termin, der *über* die Mittagspause oder über Nacht läuft, ist in Ordnung – diese
 Zeit zählt nur nicht zur Dauer. Gezeichnet wird er nur in der Arbeitszeit (`withinWorkday` in
 `utils/calendar.ts`): am Tag bis zum Feierabend (Fr 13:15), an Wochenendtagen gar nicht – auch in
-der Monatsansicht. Bestehende ältere Termine außerhalb der Arbeitszeit bleiben
-unverändert und zeigen weiter einen Hinweis (Uhr-Symbol). Ausnahme: Startet jemand eine Aufgabe ohne
-Termin nach Feierabend, steht sie ab diesem Zeitpunkt im Kalender.
+der Monatsansicht. Bestehende ältere Termine außerhalb der Arbeitszeit bleiben unverändert; die
+Kalenderkarten zeigen dazu keinen Hinweis mehr (nur noch der Auftragsdialog beim Bearbeiten).
+
+**Eigene Arbeitszeit (Teilzeit):** `user.work_days` (JSON, `{"1": {"start": "07:30", "end":
+"15:00"}, …, "5": null}`; `null` = Zeiten der Werkstatt) überschreibt pro Person die Arbeitstage;
+Pausen gelten für alle. Alle Funktionen in `WorkingHours` nehmen dafür optional `$days`
+(`User::workingDays()`, für einen Auftrag die des Zuständigen: `Job::workingDays()`): Ende aus Dauer,
+Dauer, `guardSchedule`, Vorschau, Verschieben (`Booking::$days`), „frei ab“, Feierabend der
+Zeiterfassung (`TimeEntry::autoCloseAt`, `assertNotAfterHours`) und Mittagspause. Im Frontend
+merkt sich `rememberWorkDays` die Zeiten (aus Übersicht, eigenem Benutzer und Aufträgen);
+`hoursOf(personId)` liefert die Arbeitszeiten einer Person für Schattierung der Spalte, Ziehen,
+Längenänderung und den Auftragsdialog. `workDays` steht in `user:read` und `user:ref`.
 
 ## Aufgaben, Termine und Ist-Zeit
 
@@ -394,6 +405,8 @@ Migrationen liegen in `backend/migrations/`:
 - `Version20261127100000` ergänzt die Tabelle `notification` (Meldungen; beim Löschen eines
   Benutzers mitgelöscht, beim Löschen eines Auftrags bleibt die Meldung ohne Verweis) und
   `work_request.free_until`. Es werden keine Daten geändert.
+- `Version20261211090000` ergänzt `user.work_days` (eigene Arbeitszeit, Standard `NULL` = Werkstatt)
+  und `notification.dismissed` (Standard 0). Es werden keine Daten geändert.
 
 Beim Docker-Start läuft die Migration automatisch, lokal:
 
@@ -416,12 +429,11 @@ JWT-Schlüssel selbst unter `backend/var/jwt-test/`.
 | GET         | `/api/jobs?from=&to=`                     | alle¹           | Kalender (nur eingeplante Arbeiten)    |
 | GET         | `/api/jobs/board?assignee=&priority=&q=&doneDays=` | alle¹  | Aufgabenverwaltung (mit und ohne Termin) |
 | GET         | `/api/jobs/mine`                          | alle            | Meine offenen Arbeiten + heute erledigt |
-| GET         | `/api/jobs/free`                          | Arbeiter, Lehrling | Freie To-dos (ohne Termin, ohne Zuständigen) |
 | POST        | `/api/jobs/own`                           | Arbeiter, Lehrling | Eigene Aufgabe anlegen, mit `start: true` gleich starten |
 | GET         | `/api/jobs/{id}`                          | Eingeteilte²    | Details inkl. Arbeitsabschnitte und Hinweise |
 | POST        | `/api/jobs`, PUT/DELETE `/api/jobs/{id}`  | Sekretärin+    | Arbeiten anlegen/planen (nur Titel Pflicht) |
 | PUT/DELETE  | `/api/jobs/{id}/schedule`                 | Sekretärin+    | Einplanen/verschieben bzw. aus dem Kalender nehmen |
-| POST        | `/api/jobs/{id}/start`                    | Eingeteilte²    | Starten bzw. Fortsetzen (freie To-dos: jeder Arbeiter) |
+| POST        | `/api/jobs/{id}/start`                    | Eingeteilte²    | Starten bzw. Fortsetzen (Arbeiter nur mit Termin) |
 | POST        | `/api/jobs/{id}/pause`                    | Eingeteilte²    | Pausieren (eigener Abschnitt; Planung: alle); in der Mittagspause: nicht von selbst weiterlaufen |
 | POST        | `/api/jobs/{id}/todo`                     | Eingeteilte²    | Begonnene, pausierte Arbeit zurück in die To-do-Liste (Planung: jede nicht laufende) |
 | POST        | `/api/jobs/{id}/complete`, `/reopen`      | Eingeteilte²    | Abschließen bzw. wieder öffnen         |
@@ -431,6 +443,8 @@ JWT-Schlüssel selbst unter `backend/var/jwt-test/`.
 | POST        | `/api/work-requests`                      | Arbeiter, Lehrling | „Brauche Arbeit“ ab morgen (F7, F8), optional `freeUntil` |
 | GET         | `/api/notifications`                      | alle            | Eigene Meldungen (prüft vorher Zeitüberschreitungen) |
 | POST        | `/api/notifications/read`                 | alle            | Alle eigenen Meldungen als gelesen markieren |
+| DELETE      | `/api/notifications/{id}`, `/read`        | alle            | Eine eigene bzw. alle gelesenen Meldungen löschen |
+| POST        | `/api/work-requests/{id}/dismiss`         | Sekretärin+    | „Braucht Arbeit“ ohne Zuteilung entfernen |
 | GET         | `/api/overview`                           | Sekretärin+    | Frei ab (laut Kalender), Anfragen, Konflikte, Umplanung |
 | GET         | `/api/reports/ist-zeit?from=&to=`         | Sekretärin+    | Auswertung der Ist-Zeit                |
 | GET/POST/PUT | `/api/users`                             | Chef            | Benutzer & Rechte                      |

@@ -94,4 +94,17 @@ final class WorkRequestController extends AbstractApiController
 
         return $this->noContent();
     }
+
+    /** Die Planung hat die Anfrage gelesen und entfernt sie ohne Zuteilung. */
+    #[Route('/{id}/dismiss', name: 'api_requests_dismiss', methods: ['POST'], requirements: ['id' => '\d+'])]
+    #[IsGranted('ROLE_SEKRETAERIN')]
+    public function dismiss(WorkRequest $request): JsonResponse
+    {
+        if ($request->isOpen()) {
+            $request->dismiss();
+            $this->em->flush();
+        }
+
+        return $this->noContent();
+    }
 }

@@ -10,15 +10,16 @@ use App\Util\WorkingHours;
  * Arbeiter voraussichtlich wieder frei" (F9).
  *
  * Gerechnet wird mit den regulaeren Arbeitszeiten der Werkstatt
- * (App\Util\WorkingHours) – Mittagspause, Feierabend und Wochenenden
- * zaehlen nicht.
+ * (App\Util\WorkingHours), bei eigener Arbeitszeit mit der des Arbeiters –
+ * Mittagspause, Feierabend und Wochenenden zaehlen nicht.
  */
 class WorkloadCalculator
 {
     public function estimateAvailableFrom(User $user, int $remainingMinutes, \DateTimeImmutable $from): \DateTimeImmutable
     {
-        $cursor = WorkingHours::nextWorkingMoment($from);
+        $days = $user->workingDays();
+        $cursor = WorkingHours::nextWorkingMoment($from, $days);
 
-        return $remainingMinutes > 0 ? WorkingHours::endFor($cursor, $remainingMinutes) : $cursor;
+        return $remainingMinutes > 0 ? WorkingHours::endFor($cursor, $remainingMinutes, $days) : $cursor;
     }
 }

@@ -1,4 +1,13 @@
-import type { Absence, Job, JobStatus, Priority, Role, ScheduledJob, User, UserRef } from '@/api/types'
+import type {
+  Absence,
+  Job,
+  JobStatus,
+  Priority,
+  Role,
+  ScheduledJob,
+  User,
+  UserRef,
+} from '@/api/types'
 
 /** Farben sind CSS-Variablen, damit sie im Dark Mode automatisch passen. */
 export const priorities: { value: Priority; label: string; color: string }[] = [
@@ -115,7 +124,6 @@ export function worksInWorkshop(role: Role | undefined): boolean {
   return role === 'arbeiter' || role === 'lehrling'
 }
 
-
 /** Farbe je Arbeiter in Wochen- und Monatsansicht. */
 const WORKER_COLORS = 6
 
@@ -168,15 +176,19 @@ export function isRunningFor(job: Job, user: Pick<UserRef, 'id'> | null): boolea
 
 /**
  * Darf der Benutzer die Arbeit starten bzw. fortsetzen? Zuständige und zweite
- * Person für sich selbst, Chef/Sekretärin für den Zuständigen; eine freie
- * Aufgabe (niemand zuständig) jeder Arbeiter und Lehrling.
+ * Person für sich selbst – aber nur, wenn sie im Kalender steht (anstempeln
+ * nur laut Plan). Chef/Sekretärin für den Zuständigen, auch ohne Termin.
  */
 export function canStart(job: Job, user: User | null): boolean {
   if (!user || isDone(job)) return false
-  if (involves(job, user)) return !isRunningFor(job, user)
+  if (involves(job, user)) return !isRunningFor(job, user) && (job.scheduled || canPlan(user.role))
   if (job.running) return false
-  if (job.assignee) return canPlan(user.role)
-  return worksInWorkshop(user.role)
+  return !!job.assignee && canPlan(user.role)
+}
+
+/** Arbeiter: zugeteilt, aber noch nicht im Kalender – anstempeln erst nach dem Einplanen. */
+export function waitsForCalendar(job: Job, user: User | null): boolean {
+  return !!user && !canPlan(user.role) && !isDone(job) && !job.scheduled && involves(job, user)
 }
 
 /** Pausieren: die eigene laufende Zeit – die Planung pausiert alle. */
@@ -203,7 +215,7 @@ export function canSendToTodo(job: Job, user: User | null): boolean {
 /** Starten/Pausieren/Abschließen anbieten: eingeteilte Personen, Planung, freie Aufgaben. */
 export function canWorkOn(job: Job, user: User | null): boolean {
   if (!user) return false
-  return canPlan(user.role) || involves(job, user) || (!job.assignee && worksInWorkshop(user.role))
+  return canPlan(user.role) || involves(job, user)
 }
 
 /** Überfällig: Termin-Ende vorbei und nicht abgeschlossen. */
@@ -235,13 +247,18 @@ export interface ConflictOptions {
  * nur bei ausgeschalteten parallelen Auftraegen – zur selben Zeit fuer einen
  * anderen Auftrag eingeplant. Nichts wird verhindert, alles wird angezeigt.
  */
-export function listConflicts(jobs: Job[], absences: Absence[], options: ConflictOptions): ConflictInfo[] {
+export function listConflicts(
+  jobs: Job[],
+  absences: Absence[],
+  options: ConflictOptions,
+): ConflictInfo[] {
   const relevant = jobs.filter(
     (job): job is ScheduledJob => isScheduled(job) && !isDone(job) && peopleOf(job).length > 0,
   )
   const overlaps = (s1: string, e1: string, s2: string, e2: string) =>
     new Date(s1) < new Date(e2) && new Date(s2) < new Date(e1)
-  const later = (x: string, y: string) => new Date(Math.max(new Date(x).getTime(), new Date(y).getTime()))
+  const later = (x: string, y: string) =>
+    new Date(Math.max(new Date(x).getTime(), new Date(y).getTime()))
 
   const result: ConflictInfo[] = []
   relevant.forEach((a, i) => {
@@ -255,14 +272,24 @@ export function listConflicts(jobs: Job[], absences: Absence[], options: Conflic
     for (const absence of absences) {
       const person = peopleOf(a).find((p) => p.id === absence.user.id)
       if (person && overlaps(a.startsAt, a.endsAt, absence.startsAt, absence.endsAt))
-        result.push({ kind: 'absence', person, job: a, absence, from: later(a.startsAt, absence.startsAt) })
+        result.push({
+          kind: 'absence',
+          person,
+          job: a,
+          absence,
+          from: later(a.startsAt, absence.startsAt),
+        })
     }
   })
   return result
 }
 
 /** Je Auftrag die Hinweise als Text – fuer Markierung und Tooltip im Kalender. */
-export function findConflicts(jobs: Job[], absences: Absence[], options: ConflictOptions): Map<number, string[]> {
+export function findConflicts(
+  jobs: Job[],
+  absences: Absence[],
+  options: ConflictOptions,
+): Map<number, string[]> {
   const result = new Map<number, string[]>()
   const add = (id: number, message: string) => result.set(id, [...(result.get(id) ?? []), message])
 

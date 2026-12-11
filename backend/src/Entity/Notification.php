@@ -48,6 +48,10 @@ class Notification
     #[Groups(['notification:read'])]
     private ?\DateTimeImmutable $readAt = null;
 
+    /** Vom Benutzer geloescht: wird nicht mehr angezeigt, bleibt aber gespeichert (sonst kaeme z. B. eine Zeitueberschreitung erneut). */
+    #[ORM\Column(options: ['default' => false])]
+    private bool $dismissed = false;
+
     public function __construct(User $user, string $type, string $message, ?Job $job, \DateTimeImmutable $createdAt)
     {
         $this->user = $user;
@@ -108,5 +112,15 @@ class Notification
     public function markRead(\DateTimeImmutable $at): void
     {
         $this->readAt ??= $at;
+    }
+
+    public function dismiss(): void
+    {
+        $this->dismissed = true;
+    }
+
+    public function isDismissed(): bool
+    {
+        return $this->dismissed;
     }
 }

@@ -3,20 +3,26 @@ import { computed } from 'vue'
 import type { Overview } from '@/api/types'
 import { DAY_MS, describeMoment, describeSlot } from '@/utils/time'
 import { describeFreeTime } from '@/composables/useWorkingHours'
+import AppIcon from '../AppIcon.vue'
 import PriorityLegend from '../PriorityLegend.vue'
 
 /** Wer innerhalb eines Tages frei wird, braucht bald neue Arbeit. */
 const soon = (availableFrom: string) => new Date(availableFrom).getTime() - Date.now() < DAY_MS
 
 const props = defineProps<{ overview: Overview; canPlan?: boolean }>()
-defineEmits<{ assign: [request: Overview['requests'][number]]; openJob: [id: number] }>()
+defineEmits<{
+  assign: [request: Overview['requests'][number]]
+  dismiss: [request: Overview['requests'][number]]
+  openJob: [id: number]
+}>()
 
 const capacity = computed(() =>
   [...props.overview.workers].sort((a, b) => a.availableFrom.localeCompare(b.availableFrom)),
 )
 
 const openText = (worker: Overview['workers'][number]) =>
-  `${worker.openJobs} offen` + (worker.unscheduledJobs ? ` · ${worker.unscheduledJobs} ohne Termin` : '')
+  `${worker.openJobs} offen` +
+  (worker.unscheduledJobs ? ` · ${worker.unscheduledJobs} ohne Termin` : '')
 </script>
 
 <template>
@@ -32,7 +38,9 @@ const openText = (worker: Overview['workers'][number]) =>
           :class="{ 'capacity--soon': soon(worker.availableFrom) }"
         >
           <strong>{{ worker.user.fullName }}</strong>
-          <span class="capacity__when">braucht Arbeit: {{ describeMoment(new Date(worker.availableFrom)) }}</span>
+          <span class="capacity__when"
+            >braucht Arbeit: {{ describeMoment(new Date(worker.availableFrom)) }}</span
+          >
           <small>{{ openText(worker) }}</small>
         </li>
       </ul>
@@ -45,18 +53,30 @@ const openText = (worker: Overview['workers'][number]) =>
         <li v-for="request in overview.requests" :key="request.id" class="card request">
           <span>
             <strong>{{ request.user.fullName }}</strong>
-            <span class="request__when">braucht Arbeit: {{ describeSlot(new Date(request.neededAt)) }}</span>
+            <span class="request__when"
+              >braucht Arbeit: {{ describeSlot(new Date(request.neededAt)) }}</span
+            >
             <span v-if="request.freeUntil" class="request__when">{{
-              describeFreeTime(new Date(request.neededAt), new Date(request.freeUntil))
+              describeFreeTime(
+                new Date(request.neededAt),
+                new Date(request.freeUntil),
+                request.user.id,
+              )
             }}</span>
           </span>
-          <button
-            v-if="canPlan"
-            class="btn btn--primary request__assign"
-            @click="$emit('assign', request)"
-          >
-            zuteilen
-          </button>
+          <span v-if="canPlan" class="request__actions">
+            <button
+              class="btn btn--ghost request__dismiss"
+              aria-label="Anfrage entfernen"
+              data-tip="Gelesen – ohne Zuteilung entfernen"
+              @click="$emit('dismiss', request)"
+            >
+              <AppIcon name="x" :size="12" />
+            </button>
+            <button class="btn btn--primary request__assign" @click="$emit('assign', request)">
+              zuteilen
+            </button>
+          </span>
         </li>
       </ul>
       <p v-else class="empty sidebar__empty">Gerade wartet niemand auf neue Arbeit.</p>
@@ -141,14 +161,23 @@ const openText = (worker: Overview['workers'][number]) =>
   font-weight: 500;
 }
 
+.request__actions {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.request__dismiss {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: var(--radius-sm);
+}
+
 .request__assign {
   width: 96px;
   height: 22px;
   border-radius: var(--radius-sm);
   font-size: 10px;
 }
-
-
-
-
 </style>

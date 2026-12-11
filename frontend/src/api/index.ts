@@ -55,8 +55,6 @@ export const jobsApi = {
     return http.get<Job[]>(`/api/jobs/board?${query(params)}`)
   },
   mine: () => http.get<Job[]>('/api/jobs/mine'),
-  /** Freie To-dos (ohne Termin, ohne Zustaendigen) – Arbeiter starten sie nebenbei. */
-  free: () => http.get<Job[]>('/api/jobs/free'),
   /** Eigene Aufgabe anlegen und auf Wunsch gleich starten (Arbeiter, Lehrling). */
   createOwn: (input: { title: string; plannedMinutes?: number | null; start: boolean }) =>
     http.post<Job>('/api/jobs/own', input),
@@ -106,11 +104,16 @@ export const requestsApi = {
     }),
   withdraw: (id: number) => http.post<void>(`/api/work-requests/${id}/withdraw`),
   fulfil: (id: number) => http.post<void>(`/api/work-requests/${id}/fulfil`),
+  /** Gelesen und ohne Zuteilung entfernen (Planung). */
+  dismiss: (id: number) => http.post<void>(`/api/work-requests/${id}/dismiss`),
 }
 
 export const notificationsApi = {
   list: () => http.get<AppNotification[]>('/api/notifications'),
   markRead: () => http.post<void>('/api/notifications/read'),
+  remove: (id: number) => http.delete(`/api/notifications/${id}`),
+  /** Alle gelesenen Meldungen loeschen. */
+  removeRead: () => http.delete('/api/notifications/read'),
 }
 
 export const planningApi = {
@@ -123,7 +126,9 @@ export const planningApi = {
 
 export const absencesApi = {
   inRange: (from: Date, to: Date) =>
-    http.get<Absence[]>(`/api/absences?${query({ from: from.toISOString(), to: to.toISOString() })}`),
+    http.get<Absence[]>(
+      `/api/absences?${query({ from: from.toISOString(), to: to.toISOString() })}`,
+    ),
   types: () => http.get<AbsenceTypeOption[]>('/api/absences/types'),
   get: (id: number) => http.get<Absence>(`/api/absences/${id}`),
   create: (input: AbsenceInput) => http.post<Absence>('/api/absences', input),

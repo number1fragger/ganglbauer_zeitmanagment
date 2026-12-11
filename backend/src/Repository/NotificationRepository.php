@@ -23,6 +23,7 @@ class NotificationRepository extends ServiceEntityRepository
     {
         return $this->createQueryBuilder('n')
             ->andWhere('n.user = :user')
+            ->andWhere('n.dismissed = false')
             ->setParameter('user', $user)
             ->orderBy('n.createdAt', 'DESC')
             ->addOrderBy('n.id', 'DESC')
@@ -34,7 +35,19 @@ class NotificationRepository extends ServiceEntityRepository
     /** @return Notification[] */
     public function findUnreadFor(User $user): array
     {
-        return $this->findBy(['user' => $user, 'readAt' => null]);
+        return $this->findBy(['user' => $user, 'readAt' => null, 'dismissed' => false]);
+    }
+
+    /** @return Notification[] gelesene, noch angezeigte Meldungen */
+    public function findReadFor(User $user): array
+    {
+        return $this->createQueryBuilder('n')
+            ->andWhere('n.user = :user')
+            ->andWhere('n.readAt IS NOT NULL')
+            ->andWhere('n.dismissed = false')
+            ->setParameter('user', $user)
+            ->getQuery()
+            ->getResult();
     }
 
     public function existsFor(Job $job, string $type): bool

@@ -97,6 +97,12 @@ final class UserController extends AbstractApiController
             ->setWeeklyHours($input->weeklyHours)
             ->setActive($input->active);
 
+        try {
+            $user->setWorkDays($input->workDays);
+        } catch (\DomainException $e) {
+            return $this->rejected($e->getMessage());
+        }
+
         if (null !== $input->password && '' !== $input->password) {
             $user->setPassword($this->hasher->hashPassword($user, $input->password));
         }

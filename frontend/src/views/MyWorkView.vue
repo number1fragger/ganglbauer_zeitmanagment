@@ -12,6 +12,7 @@ import TaskCard from '@/components/TaskCard.vue'
 import { useJobActions } from '@/composables/useJobActions'
 import { useNow } from '@/composables/useNow'
 import { toast } from '@/composables/useToast'
+import { useStoredToggle } from '@/composables/useStoredToggle'
 import { useAuthStore } from '@/stores/auth'
 import { describeFreeTime, workingHours } from '@/composables/useWorkingHours'
 import { isDone, isRunningFor, plannedMinutesOf, priorityWeight, resumesFor } from '@/utils/domain'
@@ -39,7 +40,6 @@ const auth = useAuthStore()
 const now = useNow(30_000)
 
 const jobs = ref<Job[]>([])
-const freeTodos = ref<Job[]>([])
 const status = ref<WorkerStatus | null>(null)
 const request = ref<WorkRequest | null>(null)
 const error = ref('')
@@ -48,9 +48,8 @@ const busyKey = ref<string | null>(null)
 
 async function load(): Promise<void> {
   try {
-    ;[jobs.value, freeTodos.value, status.value, request.value] = await Promise.all([
+    ;[jobs.value, status.value, request.value] = await Promise.all([
       jobsApi.mine(),
-      jobsApi.free(),
       authApi.status(),
       requestsApi.mine(),
     ])
@@ -87,6 +86,9 @@ const byImportance = (a: Job, b: Job) =>
   (a.startsAt ?? '9999').localeCompare(b.startsAt ?? '9999') ||
   priorityWeight(b.priority) - priorityWeight(a.priority)
 
+/** Abgeschlossene ein-/ausblenden (im Browser gemerkt). */
+const hideDone = useStoredToggle('werkstatt_hide_done')
+
 const groups = computed(() => {
   const open = jobs.value.filter((job) => !isDone(job) && job.id !== running.value?.id)
   const isToday = (job: Job) =>
@@ -111,12 +113,6 @@ const groups = computed(() => {
       title: 'Ohne Termin',
       hint: 'Aufgaben, die noch nicht eingeplant sind',
       jobs: open.filter((job) => !job.scheduled && job.status !== 'in_arbeit').sort(byImportance),
-    },
-    {
-      key: 'free',
-      title: 'Freie To-dos',
-      hint: 'niemandem zugeteilt – Starten übernimmt sie ab jetzt in deinen Kalender',
-      jobs: [...freeTodos.value].sort(byImportance),
     },
     {
       key: 'later',
@@ -164,7 +160,9 @@ async function startOwn(start: boolean): Promise<void> {
         plannedMinutes: hours > 0 ? Math.round(hours * 60) : null,
         start,
       }),
-    start ? `„${title}“ läuft – steht ab jetzt im Kalender.` : `„${title}“ angelegt (ohne Termin).`,
+    start
+      ? `„${title}“ läuft – steht ab jetzt im Kalender.`
+      : `„${title}“ angelegt – starten kannst du sie, sobald sie im Kalender steht.`,
   )
   own.value = { title: '', hours: '' }
 }
@@ -428,7 +426,7 @@ const withdraw = () =>
               :disabled="!own.title.trim() || busyKey !== null"
               @click="startOwn(false)"
             >
-              Nur anlegen
+              Nur anlegen (die Planung trägt sie ein)
             </button></small
           >
         </form>
@@ -443,8 +441,19 @@ const withdraw = () =>
               <h2 class="section-title">{{ group.title }}</h2>
               <span class="group__count">{{ group.jobs.length }}</span>
               <small v-if="group.hint" class="muted">{{ group.hint }}</small>
+              <button
+                v-if="group.key === 'done'"
+                class="link group__toggle"
+                :aria-expanded="!hideDone"
+                @click="hideDone = !hideDone"
+              >
+                {{ hideDone ? 'Anzeigen' : 'Ausblenden' }}
+              </button>
             </header>
-            <div v-if="group.jobs.length" class="group__list">
+            <div
+              v-if="group.jobs.length && !(group.key === 'done' && hideDone)"
+              class="group__list"
+            >
               <TaskCard
                 v-for="job in group.jobs"
                 :key="job.id"
@@ -459,7 +468,9 @@ const withdraw = () =>
                 @complete="actions.complete"
               />
             </div>
-            <p v-else-if="!loading" class="empty">Für heute ist dir keine Arbeit zugeteilt.</p>
+            <p v-else-if="!loading && group.key === 'today'" class="empty">
+              Für heute ist dir keine Arbeit zugeteilt.
+            </p>
           </section>
         </template>
       </main>
@@ -702,6 +713,10 @@ const withdraw = () =>
   align-items: center;
   gap: 8px;
   margin-bottom: 10px;
+}
+
+.group__toggle {
+  margin-left: auto;
 }
 
 .group__count {

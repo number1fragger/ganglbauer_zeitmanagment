@@ -117,21 +117,6 @@ final class JobController extends AbstractApiController
     }
 
     /**
-     * Freie To-dos: offene Aufgaben ohne Termin und ohne Zustaendigen. Arbeiter
-     * und Lehrlinge koennen sie "nebenbei" starten – sie werden dabei
-     * zustaendig und die Aufgabe kommt ab jetzt in den Kalender.
-     */
-    #[Route('/free', name: 'api_jobs_free', methods: ['GET'])]
-    public function free(): JsonResponse
-    {
-        if (!$this->currentUser()->getRole()->worksInWorkshop()) {
-            throw $this->createAccessDeniedException('Freie Aufgaben gibt es nur für Mitarbeiter der Werkstatt.');
-        }
-
-        return $this->serialized($this->jobs->findFreeTodos(), self::GROUPS);
-    }
-
-    /**
      * Eigene Aufgabe: Arbeiter und Lehrlinge legen selbst eine Arbeit an, die
      * ihnen gehoert, und starten sie auf Wunsch gleich (dann steht sie ab
      * jetzt im Kalender).
@@ -144,7 +129,7 @@ final class JobController extends AbstractApiController
             throw $this->createAccessDeniedException('Eigene Aufgaben legen Arbeiter und Lehrlinge an.');
         }
         if ($input->start) {
-            $tracker->assertNotAfterHours(); // sonst entstuende die Aufgabe, ohne zu laufen
+            $tracker->assertNotAfterHours($user); // sonst entstuende die Aufgabe, ohne zu laufen
         }
 
         $job = (new Job())
@@ -153,6 +138,9 @@ final class JobController extends AbstractApiController
             ->setDescription($input->description)
             ->setPlannedMinutes($input->plannedMinutes)
             ->setAssignee($user);
+        if ($input->start) {
+            $tracker->scheduleFromNow($job, $user); // steht damit im eigenen Kalender
+        }
         $this->em->persist($job);
         $this->em->flush();
 
@@ -194,13 +182,6 @@ final class JobController extends AbstractApiController
             $planned = $request->query->getInt('plannedMinutes');
         }
 
-        $endsAt = $this->resolveEnd($startsAt, $endsAt, $duration, $planned);
-        if ($endsAt <= $startsAt) {
-            throw new InvalidInputException('Das Ende des Termins muss nach dem Beginn liegen.');
-        }
-        // Wie beim Speichern (Job::schedule): nicht in der Mittagspause beginnen oder enden.
-        [$startsAt, $endsAt] = WorkingHours::fitAroundBreaks($startsAt, $endsAt);
-
         $person = fn (string $key): ?User => '' !== $request->query->getString($key)
             ? ($this->users->find($request->query->getInt($key)) ?? throw new BadRequestHttpException('Diese Person gibt es nicht.'))
             : null;
@@ -208,6 +189,14 @@ final class JobController extends AbstractApiController
 
         $assignee = $person('assigneeId');
         $apprentice = $person('apprenticeId');
+        $days = $assignee?->workingDays();
+
+        $endsAt = $this->resolveEnd($startsAt, $endsAt, $duration, $planned, $days);
+        if ($endsAt <= $startsAt) {
+            throw new InvalidInputException('Das Ende des Termins muss nach dem Beginn liegen.');
+        }
+        // Wie beim Speichern (Job::schedule): nicht in der Mittagspause beginnen oder enden.
+        [$startsAt, $endsAt] = WorkingHours::fitAroundBreaks($startsAt, $endsAt, $days);
 
         // Bei ausgeschaltetem parallelem Einplanen wird verschoben statt gewarnt.
         if (null !== $jobId) {
@@ -233,7 +222,7 @@ final class JobController extends AbstractApiController
         return $this->json([
             'startsAt' => $startsAt->format(\DATE_ATOM),
             'endsAt' => $endsAt->format(\DATE_ATOM),
-            'workMinutes' => WorkingHours::durationMinutes($startsAt, $endsAt),
+            'workMinutes' => WorkingHours::durationMinutes($startsAt, $endsAt, $days),
             'warnings' => $warnings,
             'shift' => null === $plan ? null : [
                 'startsAt' => $finalStart->format(\DATE_ATOM),
@@ -326,8 +315,9 @@ final class JobController extends AbstractApiController
             $job->setAssignee($assignee);
         }
 
-        $endsAt = $this->resolveEnd($input->startsAt, $input->endsAt, $input->durationMinutes, $job->getRemainingMinutes() ?? $job->getPlannedMinutes());
-        $this->guardSchedule($job, $input->startsAt, $endsAt, $input->confirmStartedChange);
+        $days = $job->workingDays();
+        $endsAt = $this->resolveEnd($input->startsAt, $input->endsAt, $input->durationMinutes, $job->getRemainingMinutes() ?? $job->getPlannedMinutes(), $days);
+        $this->guardSchedule($job, $input->startsAt, $endsAt, $input->confirmStartedChange, $days);
         $job->schedule($input->startsAt, $endsAt);
         $shift = $this->shiftOverlaps($job);
         $this->em->flush();
@@ -378,8 +368,9 @@ final class JobController extends AbstractApiController
 
         $this->guardTeam($assignee, $apprentice);
 
-        $endsAt = null !== $input->startsAt ? $this->resolveEnd($input->startsAt, $input->endsAt, $input->durationMinutes, $input->plannedMinutes) : null;
-        $this->guardSchedule($job, $input->startsAt, $endsAt, $input->confirmStartedChange);
+        $days = $assignee?->workingDays();
+        $endsAt = null !== $input->startsAt ? $this->resolveEnd($input->startsAt, $input->endsAt, $input->durationMinutes, $input->plannedMinutes, $days) : null;
+        $this->guardSchedule($job, $input->startsAt, $endsAt, $input->confirmStartedChange, $days);
 
         $job->setTitle($input->title)
             ->setDescription($input->description)
@@ -396,8 +387,12 @@ final class JobController extends AbstractApiController
         }
     }
 
-    /** Ende aus Angabe, aus der Dauer (Arbeitszeit), der geplanten Dauer oder Standardlaenge. */
-    private function resolveEnd(\DateTimeImmutable $startsAt, ?\DateTimeImmutable $endsAt, ?int $durationMinutes, ?int $plannedMinutes = null): \DateTimeImmutable
+    /**
+     * Ende aus Angabe, aus der Dauer (Arbeitszeit), der geplanten Dauer oder Standardlaenge.
+     *
+     * @param array<int, array{0: string, 1: string}>|null $days Arbeitstage der zustaendigen Person
+     */
+    private function resolveEnd(\DateTimeImmutable $startsAt, ?\DateTimeImmutable $endsAt, ?int $durationMinutes, ?int $plannedMinutes = null, ?array $days = null): \DateTimeImmutable
     {
         if (null !== $endsAt) {
             return LocalTime::of($endsAt);
@@ -408,10 +403,10 @@ final class JobController extends AbstractApiController
                 throw new InvalidInputException('Die Dauer ist ungültig.');
             }
 
-            return WorkingHours::endFor($startsAt, $durationMinutes);
+            return WorkingHours::endFor($startsAt, $durationMinutes, $days);
         }
 
-        return Job::defaultEndFor($startsAt, $plannedMinutes);
+        return Job::defaultEndFor($startsAt, $plannedMinutes, $days);
     }
 
     /**
@@ -475,7 +470,8 @@ final class JobController extends AbstractApiController
      * geaenderter Termin muss in der Arbeitszeit beginnen und enden – nicht im
      * Feierabend, nicht am Wochenende (ueber Nacht laufen darf er).
      */
-    private function guardSchedule(Job $job, ?\DateTimeImmutable $startsAt, ?\DateTimeImmutable $endsAt, bool $confirmed): void
+    /** @param array<int, array{0: string, 1: string}>|null $days Arbeitstage der zustaendigen Person */
+    private function guardSchedule(Job $job, ?\DateTimeImmutable $startsAt, ?\DateTimeImmutable $endsAt, bool $confirmed, ?array $days = null): void
     {
         $same = static fn (?\DateTimeImmutable $a, ?\DateTimeImmutable $b): bool => (null === $a && null === $b)
             || (null !== $a && null !== $b && LocalTime::of($a) == $b);
@@ -494,9 +490,10 @@ final class JobController extends AbstractApiController
 
         if (null !== $startsAt && null !== $endsAt) {
             // Pausenrand wie beim Speichern (Job::schedule), dann Beginn/Ende pruefen.
-            $outside = WorkingHours::warnings(...WorkingHours::fitAroundBreaks(LocalTime::of($startsAt), LocalTime::of($endsAt)));
+            [$start, $end] = WorkingHours::fitAroundBreaks(LocalTime::of($startsAt), LocalTime::of($endsAt), $days);
+            $outside = WorkingHours::warnings($start, $end, $days);
             if ([] !== $outside) {
-                throw new InvalidInputException(sprintf('In den Feierabend kann nichts eingetragen werden: %s Arbeitszeit: %s.', implode(' ', $outside), WorkingHours::summary()));
+                throw new InvalidInputException(sprintf('In den Feierabend kann nichts eingetragen werden: %s Arbeitszeit: %s.', implode(' ', $outside), WorkingHours::summary($days)));
             }
         }
     }

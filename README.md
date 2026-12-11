@@ -40,7 +40,9 @@ Läuft im Browser auf PC, Tablet und Handy, ohne Installation auf den Geräten.
 | 👥 | **Zwei Personen pro Auftrag**: ein zweiter Arbeiter oder Lehrling arbeitet mit, jeder erfasst seine eigene Zeit | Teamarbeit wird richtig gebucht |
 | 🙋 | **„Brauche Arbeit“**: Mitarbeiter melden, ab wann und bis wann sie frei sind | Leerlauf wird früh sichtbar |
 | 🔔 | **Meldungen**: neue Arbeit für den Mechaniker, Zeitüberschreitung für Chef, Sekretärin und Mechaniker | Niemand übersieht etwas |
-| ➕ | **Eigene Aufgabe** anlegen und gleich starten, freie To-dos nebenbei übernehmen | Auch Arbeit „zwischendurch“ steht im Kalender |
+| ➕ | **Eigene Aufgabe** anlegen und gleich starten | Auch Arbeit „zwischendurch“ steht im Kalender |
+| 🕒 | **Eigene Arbeitszeit** pro Mitarbeiter, z. B. Teilzeit Mo–Do bis 15:00 | Kalender, Planung und Zeiterfassung halten sich an seinen Feierabend |
+| 👁️ | **Abgeschlossene ausblenden** mit einem Klick, im Kalender und unter „Meine Arbeiten“ | Mehr Übersicht |
 | 📊 | **Auswertung** der Ist-Zeit je Mitarbeiter, je Tag und je Auftrag | Grundlage für Abrechnung und Kalkulation |
 | 🖥️ | **Übersicht-Konto** für einen Bildschirm in der Werkstatt | Alle sehen den Plan, niemand kann ihn versehentlich ändern |
 | 🌙 | Hell- und Dunkelmodus, Handy-Ansicht | Angenehm in Büro und Halle |
@@ -64,7 +66,7 @@ Läuft im Browser auf PC, Tablet und Handy, ohne Installation auf den Geräten.
 | --- | :---: | :---: | :---: | :---: | :---: |
 | Alle Kalender und Aufgaben ansehen | ✓ | ✓ | – | – | ✓ |
 | Bekommt Arbeiten zugeteilt, erfasst eigene Zeit | – | – | ✓ | ✓ | – |
-| Eigene Aufgabe anlegen, freie To-dos starten | – | – | ✓ | ✓ | – |
+| Eigene Aufgabe anlegen und starten | – | – | ✓ | ✓ | – |
 | Zeit jedes Mitarbeiters starten und stoppen | ✓ | ✓ | – | – | – |
 | Aufträge anlegen, einplanen, verschieben | ✓ | ✓ | – | – | – |
 | Abwesenheiten eintragen | ✓ | ✓ | – | – | – |
@@ -72,7 +74,8 @@ Läuft im Browser auf PC, Tablet und Handy, ohne Installation auf den Geräten.
 | Benutzer anlegen, ändern, löschen | ✓ | – | – | – | – |
 
 - **Arbeiter** und **Lehrlinge** sehen nur ihre eigenen Aufträge – auch die, bei denen sie als
-  zweite Person mitarbeiten – und dazu die freien To-dos, die noch niemandem zugeteilt sind.
+  zweite Person mitarbeiten. To-dos sehen sie nur, wenn sie ihnen zugeteilt sind. **Anstempeln**
+  können sie nur, was bei ihnen im Kalender eingetragen ist.
 - **Chef** und **Sekretärin** planen nur und bekommen selbst keine Arbeit. Dafür starten,
   pausieren und stoppen sie die Zeit für jeden Mitarbeiter: im Auftrag, bei den Aufgaben oder im
   Dashboard mit dem Stopp-Knopf neben der laufenden Zeit. Die Zeit wird auf den zuständigen
@@ -94,6 +97,11 @@ Läuft im Browser auf PC, Tablet und Handy, ohne Installation auf den Geräten.
      Groß- oder Kleinschreibung spielt beim Anmelden keine Rolle.
    - Vorname, Nachname und Rolle angeben.
    - Wochenstunden angeben: Sie bestimmen die Auslastungsanzeige im Kalender.
+   - **Eigene Arbeitszeit** (nur Arbeiter und Lehrlinge), z. B. Teilzeit: Häkchen setzen und pro
+     Wochentag Beginn und Feierabend eintragen oder den Tag frei lassen – etwa Mo–Do bis 15:00,
+     Freitag normal. Kalender, Planung und Zeiterfassung richten sich danach: Seine Spalte ist ab
+     15:00 grau, Termine laufen über seinen Feierabend in den nächsten Tag, die Zeit stoppt um 15:00.
+     Die Mittagspause gilt wie für alle.
    - Ein Startpasswort mit mindestens 8 Zeichen vergeben und der Person mitteilen.
 4. **Werkstatt-Bildschirm:** einen Benutzer mit der Rolle **Übersicht** anlegen. Benutzername und
    Passwort genügen (siehe [unten](#werkstatt-bildschirm-übersicht-konto)).
@@ -174,6 +182,7 @@ Meldet ein Mitarbeiter „Brauche Arbeit“, steht das im Dashboard und im Kalen
 Hinweisen. **Zuteilen** öffnet die To-do-Liste: Suchen, bei einem Auftrag auf **Zuteilen**
 klicken, und er wird für diesen Mitarbeiter ab dem gewünschten Zeitpunkt eingeplant. Passt nichts,
 legt **Neuen Auftrag anlegen** wie gewohnt einen neuen an. Die Anfrage gilt danach als erledigt.
+Ist sie gelesen und es braucht keine Zuteilung, nimmt **Entfernen** (im Kalender das ×) sie weg.
 Hat der Mitarbeiter **„frei bis“** angegeben, steht dabei, bis wann und wie viele Stunden
 Arbeitszeit das sind – so lässt sich ein passend großer Auftrag wählen.
 
@@ -187,6 +196,8 @@ Die **Glocke** unten in der Seitenleiste (am Handy oben) zeigt neue Meldungen mi
   Meldung an Chef, Sekretärin und die eingeteilten Mechaniker.
 
 Jede Meldung zeigt oben den **Kunden**, denn Maschinen wie „Explorer“ gibt es bei mehreren Kunden.
+Gelesene Meldungen lassen sich mit dem **×** einzeln oder mit **Gelesene löschen** alle auf einmal
+entfernen; eine gelöschte Zeitüberschreitung kommt nicht wieder.
 Neue Meldungen erscheinen auch kurz als Hinweis. Über „Am Gerät benachrichtigen“ kommen sie auch,
 wenn die Seite im Hintergrund offen ist.
 
@@ -219,9 +230,13 @@ Nach dem Anmelden öffnet sich **Meine Arbeiten**, die eigene Liste für heute u
 | **Fortsetzen** | Die Zeit läuft weiter, alle Abschnitte werden zusammengezählt. |
 | **Abschließen** | Der Auftrag ist erledigt. |
 | **Brauche Arbeit** | Meldet der Planung, ab wann man frei ist: einer der nächsten Werktage oder unter „Anderer Tag“ jeder Werktag bis 12 Wochen voraus, früh oder Nachmittag. Optional **„Frei bis“**, z. B. nächste Woche Mittwoch – dann weiß die Planung, wie viel Arbeit es braucht. |
-| **Eigene Aufgabe anfangen** | Titel eingeben (Stunden optional), **Jetzt starten**: die Zeit läuft und die Aufgabe steht ab jetzt im Kalender. „Nur anlegen“ legt sie ohne Termin ab. |
+| **Eigene Aufgabe anfangen** | Titel eingeben (Stunden optional), **Jetzt starten**: die Zeit läuft und die Aufgabe steht ab jetzt im Kalender. „Nur anlegen“ legt sie ohne Termin für die Planung ab – starten kann man sie, sobald sie eingeplant ist. |
 | **Zurück in To-do** | Bei einer begonnenen, pausierten Arbeit: Der Termin wird entfernt, die Arbeit steht wieder in der To-do-Liste – mit „Rest“. Wird sie neu eingeplant, wird **nur noch die Restzeit** eingeplant (4 h geplant, 1,5 h gearbeitet → 2,5 h). Die erfasste Zeit bleibt. |
-| **Freie To-dos** | Aufgaben, die noch niemandem gehören. **Starten** übernimmt sie und trägt sie ab jetzt in den eigenen Kalender ein – auch nebenbei, ohne andere Termine zu verschieben. |
+| **Ausblenden** | Blendet „Heute abgeschlossen“ aus bzw. wieder ein (merkt sich der Browser). |
+
+- **Anstempeln nur laut Kalender:** Starten geht nur bei Aufträgen, die im eigenen Kalender
+  eingetragen sind. Ein zugeteilter Auftrag ohne Termin zeigt „noch nicht im Kalender – Start nach
+  dem Einplanen“.
 
 - Ist man als **zweite Person** bei einem Auftrag eingeteilt, startet und pausiert man nur die
   eigene Zeit; der Kollege arbeitet unabhängig davon weiter.

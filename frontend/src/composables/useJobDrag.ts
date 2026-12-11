@@ -1,6 +1,13 @@
 import { reactive } from 'vue'
 import type { Job } from '@/api/types'
-import { endAfterMove, gridEndHour, gridMoment, gridStartHour, HOUR_PX, type MoveEvent } from '@/utils/calendar'
+import {
+  endAfterMove,
+  gridEndHour,
+  gridMoment,
+  gridStartHour,
+  HOUR_PX,
+  type MoveEvent,
+} from '@/utils/calendar'
 import { canStartAt, closedReason, workStart } from '@/composables/useWorkingHours'
 import { fromDateKey } from '@/utils/time'
 
@@ -106,25 +113,27 @@ function updateTarget(event: PointerEvent): void {
   const maxMinutes = (gridEndHour() - gridStartHour()) * 60 - SNAP
   const minutes = Math.min(Math.max(Math.round(rawMinutes / SNAP) * SNAP, 0), maxMinutes)
   const dropped = gridMoment(day, minutes)
+  const owner = column.dataset.dropAssignee
+  const keep = owner === 'keep' || drag.keepAssignee
+  const assigneeId = keep ? (job.assignee?.id ?? null) : owner ? Number(owner) : null
   // Vor Arbeitsbeginn bzw. in die Mittagspause gezogen: der Termin beginnt danach.
-  const startsAt = workStart(dropped)
-  // In den Feierabend oder aufs Wochenende kann nichts eingetragen werden.
-  drag.blocked = canStartAt(startsAt) ? null : closedReason(startsAt)
+  const startsAt = workStart(dropped, assigneeId)
+  // In den Feierabend (auch den eigenen bei Teilzeit) oder aufs Wochenende kann nichts eingetragen werden.
+  drag.blocked = canStartAt(startsAt, assigneeId) ? null : closedReason(startsAt, assigneeId)
   if (drag.blocked) {
     drag.target = null
     return
   }
-  const top = rect.top + (minutes / 60 + (startsAt.getTime() - dropped.getTime()) / 3_600_000) * HOUR_PX + PAD
-  const owner = column.dataset.dropAssignee
-  const keep = owner === 'keep' || drag.keepAssignee
+  const top =
+    rect.top + (minutes / 60 + (startsAt.getTime() - dropped.getTime()) / 3_600_000) * HOUR_PX + PAD
 
   drag.target = {
     kind: 'slot',
     key: column.dataset.dropKey ?? '',
-    assigneeId: keep ? (job.assignee?.id ?? null) : owner ? Number(owner) : null,
+    assigneeId,
     startsAt,
     // Die Dauer (Arbeitszeit) bleibt beim Verschieben gleich.
-    endsAt: endAfterMove(job, startsAt),
+    endsAt: endAfterMove(job, startsAt, assigneeId),
     left: rect.left + 4,
     width: rect.width - 8,
     top,
@@ -178,6 +187,13 @@ function removeListeners(): void {
 }
 
 function reset(): void {
-  Object.assign(drag, { job: null, active: false, dropping: false, target: null, keepAssignee: false, blocked: null })
+  Object.assign(drag, {
+    job: null,
+    active: false,
+    dropping: false,
+    target: null,
+    keepAssignee: false,
+    blocked: null,
+  })
   onDrop = null
 }

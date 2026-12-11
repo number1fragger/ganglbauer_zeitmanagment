@@ -2,7 +2,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { authApi } from '@/api'
 import { configureHttp } from '@/api/http'
-import { loadWorkingHours } from '@/composables/useWorkingHours'
+import { loadWorkingHours, rememberWorkDays } from '@/composables/useWorkingHours'
 import type { User } from '@/api/types'
 import { canPlan, canSeeAll } from '@/utils/domain'
 import { useThemeStore } from './theme'
@@ -38,7 +38,10 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function login(username: string, password: string, remember: boolean): Promise<void> {
-    const { token: newToken } = await authApi.login(username.trim().normalize('NFC').toLowerCase(), password)
+    const { token: newToken } = await authApi.login(
+      username.trim().normalize('NFC').toLowerCase(),
+      password,
+    )
     storeToken(newToken, remember)
     await loadUser()
   }
@@ -46,10 +49,12 @@ export const useAuthStore = defineStore('auth', () => {
   async function loadUser(): Promise<void> {
     const [me] = await Promise.all([authApi.me(), loadWorkingHours()])
     user.value = me
+    rememberWorkDays([me])
     // Die im Konto gespeicherte Farbwahl gilt auf allen Geraeten. Steht dort
     // noch der Standard ("system"), wird eine lokale Wahl ins Konto uebernommen.
     if (user.value.theme && user.value.theme !== 'system') theme.set(user.value.theme, false)
-    else if (theme.preference !== 'system') void authApi.savePreferences(theme.preference).catch(() => undefined)
+    else if (theme.preference !== 'system')
+      void authApi.savePreferences(theme.preference).catch(() => undefined)
   }
 
   function logout(): void {

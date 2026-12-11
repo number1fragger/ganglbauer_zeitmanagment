@@ -31,6 +31,8 @@ const props = defineProps<{
   canDrag?: (job: Job) => boolean
   dropKey?: string
   dropAssignee?: number | null | 'keep'
+  /** Person der Spalte – bei eigener Arbeitszeit (Teilzeit) wird ihr Feierabend schattiert. */
+  personId?: number | null
 }>()
 const emit = defineEmits<{
   create: [startsAt: Date]
@@ -43,10 +45,11 @@ const now = useNow()
 const movable = (segment: Segment) =>
   segment.kind === 'job' && !!props.draggable && (props.canDrag?.(segment.job) ?? true)
 const placed = computed(() => (props.layout ?? layoutLanes)(props.segments))
-const blocked = computed(() => blockedOn(props.day))
+const blocked = computed(() => blockedOn(props.day, props.personId))
 
 /** Pause (z. B. Mittagspause) – im Unterschied zu Feierabend und arbeitsfreien Tagen. */
-const isBreak = (range: { label: string }) => !!range.label && !['Feierabend', 'Arbeitsfrei'].includes(range.label)
+const isBreak = (range: { label: string }) =>
+  !!range.label && !['Feierabend', 'Arbeitsfrei'].includes(range.label)
 const time = (date: Date) =>
   date.toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 
@@ -154,10 +157,17 @@ function onBackgroundClick(event: MouseEvent): void {
       :key="`${range.from}-${range.label}`"
       class="column__blocked"
       :class="{ 'column__blocked--break': isBreak(range) }"
-      :style="{ top: `${hourToPx(range.from)}px`, height: `${(range.to - range.from) * HOUR_PX}px` }"
-      :title="range.label ? `${range.label} – nicht verfügbar für Aufträge` : 'Außerhalb der Arbeitszeit'"
+      :style="{
+        top: `${hourToPx(range.from)}px`,
+        height: `${(range.to - range.from) * HOUR_PX}px`,
+      }"
+      :title="
+        range.label ? `${range.label} – nicht verfügbar für Aufträge` : 'Außerhalb der Arbeitszeit'
+      "
     >
-      <span v-if="range.label && range.to - range.from >= 0.5 && !isBreak(range)">{{ range.label }}</span>
+      <span v-if="range.label && range.to - range.from >= 0.5 && !isBreak(range)">{{
+        range.label
+      }}</span>
     </div>
 
     <div
@@ -202,7 +212,9 @@ function onBackgroundClick(event: MouseEvent): void {
         />
       </template>
       <span
-        v-if="item.segment.kind === 'job' && resize.active && resize.job?.id === item.segment.job.id"
+        v-if="
+          item.segment.kind === 'job' && resize.active && resize.job?.id === item.segment.job.id
+        "
         class="column__resize-label"
         >{{ resizeLabel }}</span
       >
@@ -246,8 +258,7 @@ function onBackgroundClick(event: MouseEvent): void {
   left: 0;
   right: 0;
   background:
-    repeating-linear-gradient(-45deg, var(--blocked) 0 6px, transparent 6px 12px),
-    var(--blocked-bg);
+    repeating-linear-gradient(-45deg, var(--blocked) 0 6px, transparent 6px 12px), var(--blocked-bg);
 }
 
 .column__blocked--break {

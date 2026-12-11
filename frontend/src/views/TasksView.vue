@@ -12,6 +12,7 @@ import { useBreakpoint } from '@/composables/useBreakpoint'
 import { useJobActions } from '@/composables/useJobActions'
 import { loadSchedulingSettings, overlapsAreConflicts } from '@/composables/useSchedulingSettings'
 import { toast } from '@/composables/useToast'
+import { rememberWorkDays } from '@/composables/useWorkingHours'
 import { useAuthStore } from '@/stores/auth'
 import {
   canStart,
@@ -75,7 +76,10 @@ onMounted(async () => {
   if (auth.seesAll) {
     planningApi
       .overview()
-      .then((o) => (workers.value = o.workers.map((w) => w.user)))
+      .then((o) => {
+        workers.value = o.workers.map((w) => w.user)
+        rememberWorkDays(workers.value)
+      })
       .catch(() => undefined)
   }
   await load()
@@ -123,7 +127,9 @@ function compare(a: Job, b: Job): number {
 }
 
 const visible = computed(() => jobs.value.filter(matchesPeriod))
-const conflicts = computed(() => findConflicts(jobs.value, [], { overlaps: overlapsAreConflicts() }))
+const conflicts = computed(() =>
+  findConflicts(jobs.value, [], { overlaps: overlapsAreConflicts() }),
+)
 
 const columns = computed(() =>
   statuses

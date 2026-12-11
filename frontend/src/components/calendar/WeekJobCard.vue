@@ -1,19 +1,17 @@
 <script setup lang="ts">
 import type { Job } from '@/api/types'
-import { computed } from 'vue'
-import { workTimeWarnings } from '@/composables/useWorkingHours'
 import { isDone, priorityColor } from '@/utils/domain'
 import AppIcon from '../AppIcon.vue'
 import RemainingTime from '../RemainingTime.vue'
 import CustomerTag from '../CustomerTag.vue'
 
-const props = defineProps<{ job: Job; color: string; conflict?: string[]; asApprentice?: boolean }>()
+defineProps<{
+  job: Job
+  color: string
+  conflict?: string[]
+  asApprentice?: boolean
+}>()
 
-const outside = computed(() =>
-  !isDone(props.job) && props.job.startsAt && props.job.endsAt
-    ? workTimeWarnings(new Date(props.job.startsAt), new Date(props.job.endsAt))
-    : [],
-)
 defineEmits<{ open: [job: Job] }>()
 </script>
 
@@ -27,7 +25,7 @@ defineEmits<{ open: [job: Job] }>()
       'week-job--apprentice': asApprentice,
     }"
     :style="{ '--accent': color }"
-    :title="`${job.title}${job.customer ? ' – ' + job.customer : ''}${job.assignee ? ' · ' + job.assignee.fullName : ''}${job.apprentice ? ' + ' + job.apprentice.fullName : ''}${conflict?.length ? '\n' + conflict.join('\n') : ''}${outside.length ? '\n' + outside.join('\n') : ''}`"
+    :title="`${job.title}${job.customer ? ' – ' + job.customer : ''}${job.assignee ? ' · ' + job.assignee.fullName : ''}${job.apprentice ? ' + ' + job.apprentice.fullName : ''}${conflict?.length ? '\n' + conflict.join('\n') : ''}`"
     @click="$emit('open', job)"
   >
     <span class="week-job__top">
@@ -36,14 +34,18 @@ defineEmits<{ open: [job: Job] }>()
         <strong>{{ job.title }}</strong>
       </span>
       <AppIcon v-if="conflict?.length" class="week-job__warn" name="layers" :size="11" />
-      <AppIcon v-else-if="outside.length" class="week-job__outside" name="clock" :size="11" />
       <span v-else class="dot" :style="{ '--dot': priorityColor(job.priority) }" />
     </span>
-    <span v-if="asApprentice && job.apprentice" class="week-job__who" title="Als zweite Person eingeteilt">
+    <span
+      v-if="asApprentice && job.apprentice"
+      class="week-job__who"
+      title="Als zweite Person eingeteilt"
+    >
       {{ job.apprentice.initials }} · 2. Person
     </span>
     <span v-else-if="job.assignee" class="week-job__who">
-      {{ job.assignee.initials }}<template v-if="job.apprentice"> + {{ job.apprentice.initials }}</template>
+      {{ job.assignee.initials
+      }}<template v-if="job.apprentice"> + {{ job.apprentice.initials }}</template>
     </span>
     <RemainingTime v-if="job.started" class="week-job__rest" :job="job" />
   </button>
@@ -73,7 +75,6 @@ defineEmits<{ open: [job: Job] }>()
 .week-job--done {
   opacity: 0.55;
 }
-
 
 .week-job--conflict {
   box-shadow: inset 0 0 0 1.5px var(--danger);
@@ -120,11 +121,6 @@ defineEmits<{ open: [job: Job] }>()
   width: 6px;
   height: 6px;
   margin-top: 3px;
-}
-
-.week-job__outside {
-  flex: none;
-  color: var(--warning);
 }
 
 .week-job__warn {

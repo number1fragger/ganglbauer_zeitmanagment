@@ -63,6 +63,16 @@ export function useNotifications() {
       items.value = items.value.map((item) => ({ ...item, readAt: item.readAt ?? now }))
       await notificationsApi.markRead().catch(() => undefined)
     },
+    /** Eine Meldung loeschen. */
+    async remove(id: number): Promise<void> {
+      items.value = items.value.filter((item) => item.id !== id)
+      await notificationsApi.remove(id).catch(() => undefined)
+    },
+    /** Alle gelesenen Meldungen loeschen. */
+    async removeRead(): Promise<void> {
+      items.value = items.value.filter((item) => !item.readAt)
+      await notificationsApi.removeRead().catch(() => undefined)
+    },
     async askPermission(): Promise<void> {
       if (permission.value === 'unsupported') return
       permission.value = await Notification.requestPermission()

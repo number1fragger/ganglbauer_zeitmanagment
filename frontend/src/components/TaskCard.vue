@@ -9,6 +9,7 @@ import {
   isDone,
   resumesFor,
   isOverdue,
+  waitsForCalendar,
   priorityColor,
   workState,
 } from '@/utils/domain'
@@ -140,6 +141,9 @@ const when = computed(() => {
         >Mittagspause · läuft um {{ resumeTime }} weiter</span
       >
       <span v-else-if="state === 'paused'" class="task__state">pausiert</span>
+      <span v-else-if="waitsForCalendar(job, user)" class="task__state"
+        >noch nicht im Kalender – Start nach dem Einplanen</span
+      >
     </footer>
 
     <div v-if="!isDone(job) && canWorkOn(job, user)" class="task__actions" @click.stop>

@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Job } from '@/api/types'
-import { workTimeWarnings } from '@/composables/useWorkingHours'
 import { useLiveSeconds } from '@/composables/useLiveSeconds'
-import { DONE_COLOR, isDone, isMovable, priorityColor, remainingMinutesOf, workState } from '@/utils/domain'
+import {
+  DONE_COLOR,
+  isDone,
+  isMovable,
+  priorityColor,
+  remainingMinutesOf,
+  workState,
+} from '@/utils/domain'
 import { formatDuration, formatRemaining } from '@/utils/time'
 import AppIcon from '../AppIcon.vue'
 import CustomerTag from '../CustomerTag.vue'
@@ -13,12 +19,6 @@ defineEmits<{ open: [job: Job] }>()
 
 const done = computed(() => isDone(props.job))
 
-/** Beginn/Ende ausserhalb der Arbeitszeit oder in der Pause – nicht verhindert, aber markiert. */
-const outside = computed(() =>
-  !done.value && props.job.startsAt && props.job.endsAt
-    ? workTimeWarnings(new Date(props.job.startsAt), new Date(props.job.endsAt))
-    : [],
-)
 const state = computed(() => (done.value ? 'done' : workState(props.job)))
 
 const seconds = useLiveSeconds(() => props.job)
@@ -49,8 +49,7 @@ const effort = computed(() => {
     :style="{ '--accent': done ? DONE_COLOR : priorityColor(job.priority) }"
     :title="
       (asApprentice ? `Als zweite Person eingeteilt – ${job.title}` : job.title) +
-      (conflict?.length ? `\n${conflict.join('\n')}` : '') +
-      (outside.length ? `\n${outside.join('\n')}` : '')
+      (conflict?.length ? `\n${conflict.join('\n')}` : '')
     "
     @click="$emit('open', job)"
   >
@@ -59,15 +58,10 @@ const effort = computed(() => {
         <CustomerTag v-if="job.customer" :customer="job.customer" />
         <strong class="day-job__title">{{ job.title }}</strong>
       </span>
-      <span v-if="asApprentice" class="badge day-job__badge" style="--b: var(--worker-3)">2. Person</span>
+      <span v-if="asApprentice" class="badge day-job__badge" style="--b: var(--worker-3)"
+        >2. Person</span
+      >
       <AppIcon v-if="!isMovable(job) && !done" class="day-job__lock" name="timer" :size="12" />
-      <AppIcon
-        v-if="outside.length"
-        class="day-job__outside"
-        name="clock"
-        :size="12"
-        :aria-label="outside.join(' ')"
-      />
       <span
         v-if="done"
         class="badge day-job__badge"
@@ -169,11 +163,6 @@ const effort = computed(() => {
 
 .day-job--done .day-job__title {
   color: var(--muted);
-}
-
-.day-job__outside {
-  margin-top: 1px;
-  color: var(--warning);
 }
 
 .day-job__lock {

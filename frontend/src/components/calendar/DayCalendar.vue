@@ -76,6 +76,7 @@ const columns = computed<Column[]>(() => {
       :can-drag="canDrag"
       :drop-key="`${toDateKey(day)}:${column.worker?.id ?? 'none'}`"
       :drop-assignee="column.worker?.id ?? null"
+      :person-id="column.worker?.id ?? null"
       @create="$emit('create', { startsAt: $event, assigneeId: column.worker?.id ?? null })"
       @move="$emit('move', $event)"
       @resize="$emit('resize', $event)"

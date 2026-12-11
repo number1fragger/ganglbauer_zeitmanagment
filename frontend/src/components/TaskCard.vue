@@ -147,13 +147,14 @@ const when = computed(() => {
       >
     </footer>
 
-    <div v-if="isDone(job) && canWorkOn(job, user)" class="task__actions" @click.stop>
+    <div v-if="isDone(job) && canWorkOn(job, user)" class="task__actions">
       <button
+        type="button"
         class="task__action"
         :disabled="busy"
         aria-label="Ausblenden (steht dann unter „Ausgeblendet“)"
         data-tip="Ausblenden"
-        @click="emit('hide', job)"
+        @click.stop="emit('hide', job)"
       >
         <AppIcon name="eye-off" :size="13" />
       </button>

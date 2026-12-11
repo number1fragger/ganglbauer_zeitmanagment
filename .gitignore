@@ -4,3 +4,9 @@
 /backups/
 # macOS-Ordnerinfos
 .DS_Store
+
+# Lokale Deploy-Skripts und Startkonfiguration (Servernamen, lokale Pfade)
+/.claude/deploy-kas/
+/.claude/launch.json
+# RTF-Entwurf der .htaccess
+/.htacess

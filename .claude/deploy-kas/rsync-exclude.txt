@@ -1,0 +1,13 @@
+.env*
+config/jwt/
+var/
+vendor/
+tests/
+.phpunit*
+phpunit.dist.xml
+docker/
+Dockerfile
+*.pem
+.gitignore
+.dockerignore
+.DS_Store

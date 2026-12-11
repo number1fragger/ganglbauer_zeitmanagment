@@ -1,0 +1,41 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "backend-sqlite",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd backend && APP_ENV=dev JWT_SECRET_KEY=/private/tmp/claude-501/-Users-rzajmi-ganglbauer-zeitmanagment/1152f82d-4359-42c6-bb50-0aba64a0d5f9/scratchpad/jwt/private.pem JWT_PUBLIC_KEY=/private/tmp/claude-501/-Users-rzajmi-ganglbauer-zeitmanagment/1152f82d-4359-42c6-bb50-0aba64a0d5f9/scratchpad/jwt/public.pem JWT_PASSPHRASE=demo-pass APP_DEBUG=1 DATABASE_URL='sqlite:////private/tmp/claude-501/-Users-rzajmi-ganglbauer-zeitmanagment/1152f82d-4359-42c6-bb50-0aba64a0d5f9/scratchpad/demo.db' php -d variables_order=EGPCS -d date.timezone=Europe/Vienna -S 127.0.0.1:8000 -t public"
+      ],
+      "port": 8000
+    },
+    {
+      "name": "backend-demo",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd backend && DATABASE_URL='mysql://root:mariadb@127.0.0.1:3307/werkstatt_demo?serverVersion=11.4.0-MariaDB&charset=utf8mb4' php -d variables_order=EGPCS -d date.timezone=Europe/Vienna -S 127.0.0.1:8000 -t public"
+      ],
+      "port": 8000
+    },
+    {
+      "name": "backend-live",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd backend && APP_ENV=dev JWT_SECRET_KEY=/private/tmp/claude-501/-Users-rzajmi-ganglbauer-zeitmanagment/1152f82d-4359-42c6-bb50-0aba64a0d5f9/scratchpad/jwt/private.pem JWT_PUBLIC_KEY=/private/tmp/claude-501/-Users-rzajmi-ganglbauer-zeitmanagment/1152f82d-4359-42c6-bb50-0aba64a0d5f9/scratchpad/jwt/public.pem JWT_PASSPHRASE=demo-pass APP_DEBUG=1 DATABASE_URL='mysql://root:mariadb@127.0.0.1:3307/werkstatt_live?serverVersion=10.11.19-MariaDB&charset=utf8mb4' php -d variables_order=EGPCS -d date.timezone=Europe/Vienna -S 127.0.0.1:8000 -t public"
+      ],
+      "port": 8000
+    },
+    {
+      "name": "frontend",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "cd frontend && npm run dev -- --port 5173 --strictPort"
+      ],
+      "port": 5173
+    }
+  ]
+}

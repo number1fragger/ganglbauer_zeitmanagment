@@ -1,0 +1,3 @@
+#!/bin/sh
+# Befehl am Server ueber die offene SSH-Verbindung (Tab "Server-Anmeldung").
+exec ssh -o ControlPath="$HOME/.ssh/cm-ganglbauer" -o BatchMode=yes ssh-w0225cb6@api.ganglbauer.com "$@"

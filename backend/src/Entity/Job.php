@@ -107,6 +107,14 @@ class Job
     #[Groups(['job:read'])]
     private ?\DateTimeImmutable $completedAt = null;
 
+    /**
+     * Abgeschlossene Arbeit ausgeblendet (fuer alle): sie verschwindet aus
+     * Kalender, "Meine Arbeit" und Aufgaben und steht unter "Ausgeblendet".
+     */
+    #[ORM\Column(nullable: true)]
+    #[Groups(['job:read'])]
+    private ?\DateTimeImmutable $hiddenAt = null;
+
     #[ORM\Column]
     #[Groups(['job:read'])]
     private \DateTimeImmutable $createdAt;
@@ -452,6 +460,31 @@ class Job
         return $this->completedAt;
     }
 
+    public function getHiddenAt(): ?\DateTimeImmutable
+    {
+        return $this->hiddenAt;
+    }
+
+    /** Abgeschlossene Arbeit ausblenden – nur abgeschlossene. */
+    public function hide(?\DateTimeImmutable $at = null): static
+    {
+        if (!$this->isDone()) {
+            throw new WorkflowException('Nur abgeschlossene Aufträge können ausgeblendet werden.');
+        }
+
+        $this->hiddenAt ??= LocalTime::of($at ?? new \DateTimeImmutable());
+
+        return $this;
+    }
+
+    /** Wieder einblenden. */
+    public function unhide(): static
+    {
+        $this->hiddenAt = null;
+
+        return $this;
+    }
+
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
@@ -502,6 +535,7 @@ class Job
 
         $this->status = $this->isStarted() ? JobStatus::InProgress : JobStatus::Open;
         $this->completedAt = null;
+        $this->hiddenAt = null;
 
         return $this;
     }

@@ -356,6 +356,14 @@ final class WorkingHours
             if ($end <= $start) {
                 return sprintf('Arbeitszeit am %s: Das Ende muss nach dem Beginn liegen.', self::WEEKDAYS[(int) $day]);
             }
+            // Eigene Arbeitszeit nur innerhalb der regulaeren der Werkstatt.
+            $regular = self::DAYS[(int) $day] ?? null;
+            if (null === $regular) {
+                return sprintf('Am %s ist kein Arbeitstag – dort kann keine Arbeitszeit eingetragen werden.', self::WEEKDAYS[(int) $day]);
+            }
+            if ($start < $regular[0] || $end > $regular[1]) {
+                return sprintf('Arbeitszeit am %s: nur innerhalb der normalen Arbeitszeit (%s–%s) möglich.', self::WEEKDAYS[(int) $day], $regular[0], $regular[1]);
+            }
         }
 
         return null;

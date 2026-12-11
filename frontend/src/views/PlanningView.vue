@@ -23,7 +23,6 @@ import { confirmAction } from '@/composables/useConfirm'
 import { drag } from '@/composables/useJobDrag'
 import { resize } from '@/composables/useJobResize'
 import { rememberWorkDays } from '@/composables/useWorkingHours'
-import { useStoredToggle } from '@/composables/useStoredToggle'
 import {
   loadSchedulingSettings,
   overlapsAreConflicts,
@@ -31,7 +30,7 @@ import {
 } from '@/composables/useSchedulingSettings'
 import { toast, toastSaved, toastShifted } from '@/composables/useToast'
 import { endAfterMove, type MoveEvent, type ResizeEvent } from '@/utils/calendar'
-import { findConflicts, isDone, isMovable, listConflicts } from '@/utils/domain'
+import { findConflicts, isMovable, listConflicts } from '@/utils/domain'
 import {
   addDays,
   formatDuration,
@@ -160,12 +159,10 @@ const liveJobs = computed(() => {
       : item,
   )
 })
-/** Abgeschlossene Auftraege ein-/ausblenden (im Browser gemerkt) – fuer mehr Uebersicht. */
-const hideDone = useStoredToggle('werkstatt_hide_done')
 const shownJobs = computed(() =>
   liveJobs.value.filter(
     (job) =>
-      (!hideDone.value || !isDone(job)) &&
+      !job.hiddenAt &&
       (selectedWorkerId.value === null || involves(job, selectedWorkerId.value)),
   ),
 )
@@ -700,21 +697,6 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
             <option v-for="w in workerRefs" :key="w.id" :value="w.id">{{ w.fullName }}</option>
           </select>
         </label>
-        <button
-          class="btn btn--outline toolbar__done"
-          :aria-pressed="hideDone"
-          :data-tip="
-            hideDone
-              ? 'Abgeschlossene Aufträge wieder anzeigen'
-              : 'Abgeschlossene Aufträge ausblenden'
-          "
-          @click="hideDone = !hideDone"
-        >
-          <AppIcon :name="hideDone ? 'eye-off' : 'eye'" :size="16" />
-          <span class="toolbar__new-label">{{
-            hideDone ? 'Abgeschlossene zeigen' : 'Abgeschlossene ausblenden'
-          }}</span>
-        </button>
         <label
           v-if="auth.isPlanner && parallel !== null"
           class="checkbox toolbar__parallel"

@@ -12,7 +12,6 @@ import TaskCard from '@/components/TaskCard.vue'
 import { useJobActions } from '@/composables/useJobActions'
 import { useNow } from '@/composables/useNow'
 import { toast } from '@/composables/useToast'
-import { useStoredToggle } from '@/composables/useStoredToggle'
 import { useAuthStore } from '@/stores/auth'
 import { describeFreeTime, workingHours } from '@/composables/useWorkingHours'
 import { isDone, isRunningFor, plannedMinutesOf, priorityWeight, resumesFor } from '@/utils/domain'
@@ -85,9 +84,6 @@ const resuming = computed(() =>
 const byImportance = (a: Job, b: Job) =>
   (a.startsAt ?? '9999').localeCompare(b.startsAt ?? '9999') ||
   priorityWeight(b.priority) - priorityWeight(a.priority)
-
-/** Abgeschlossene ein-/ausblenden (im Browser gemerkt). */
-const hideDone = useStoredToggle('werkstatt_hide_done')
 
 const groups = computed(() => {
   const open = jobs.value.filter((job) => !isDone(job) && job.id !== running.value?.id)
@@ -441,19 +437,8 @@ const withdraw = () =>
               <h2 class="section-title">{{ group.title }}</h2>
               <span class="group__count">{{ group.jobs.length }}</span>
               <small v-if="group.hint" class="muted">{{ group.hint }}</small>
-              <button
-                v-if="group.key === 'done'"
-                class="link group__toggle"
-                :aria-expanded="!hideDone"
-                @click="hideDone = !hideDone"
-              >
-                {{ hideDone ? 'Anzeigen' : 'Ausblenden' }}
-              </button>
             </header>
-            <div
-              v-if="group.jobs.length && !(group.key === 'done' && hideDone)"
-              class="group__list"
-            >
+            <div v-if="group.jobs.length" class="group__list">
               <TaskCard
                 v-for="job in group.jobs"
                 :key="job.id"
@@ -466,6 +451,7 @@ const withdraw = () =>
                 @keep-paused="actions.keepPaused"
                 @to-todo="actions.toTodo"
                 @complete="actions.complete"
+                @hide="actions.hide"
               />
             </div>
             <p v-else-if="!loading && group.key === 'today'" class="empty">
@@ -713,10 +699,6 @@ const withdraw = () =>
   align-items: center;
   gap: 8px;
   margin-bottom: 10px;
-}
-
-.group__toggle {
-  margin-left: auto;
 }
 
 .group__count {

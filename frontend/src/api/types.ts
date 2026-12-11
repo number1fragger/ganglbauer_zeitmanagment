@@ -62,6 +62,8 @@ export interface Job {
   /** Optional: Lehrling als zusaetzliche Unterstuetzung */
   apprentice: UserRef | null
   completedAt: string | null
+  /** Abgeschlossen und ausgeblendet (fuer alle) – steht dann unter "Ausgeblendet". */
+  hiddenAt: string | null
   createdAt: string
   actualSeconds: number
   actualMinutes: number

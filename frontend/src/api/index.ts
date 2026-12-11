@@ -89,6 +89,11 @@ export const jobsApi = {
   toTodo: (id: number) => http.post<Job>(`/api/jobs/${id}/todo`),
   complete: (id: number) => http.post<Job>(`/api/jobs/${id}/complete`),
   reopen: (id: number) => http.post<Job>(`/api/jobs/${id}/reopen`),
+  /** Abgeschlossene Arbeit ausblenden (fuer alle) bzw. wieder einblenden. */
+  hide: (id: number) => http.post<Job>(`/api/jobs/${id}/hide`),
+  unhide: (id: number) => http.delete<Job>(`/api/jobs/${id}/hide`),
+  /** Ausgeblendete Arbeiten (Arbeiter: nur die eigenen). */
+  hidden: () => http.get<Job[]>('/api/jobs/hidden'),
   stopTimer: () => http.post<Job | undefined>('/api/time/stop'),
   followUp: (id: number) => http.get<FollowUp | undefined>(`/api/jobs/${id}/follow-up`),
   applyFollowUp: (id: number, jobIds: number[]) =>

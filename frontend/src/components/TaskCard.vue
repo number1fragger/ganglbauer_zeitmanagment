@@ -35,6 +35,7 @@ const emit = defineEmits<{
   keepPaused: [job: Job]
   toTodo: [job: Job]
   complete: [job: Job]
+  hide: [job: Job]
 }>()
 
 /** "13:00" – Zeitpunkt, zu dem die Zeit nach der Mittagspause weiterlaeuft. */
@@ -146,6 +147,17 @@ const when = computed(() => {
       >
     </footer>
 
+    <div v-if="isDone(job) && canWorkOn(job, user)" class="task__actions" @click.stop>
+      <button
+        class="task__action"
+        :disabled="busy"
+        aria-label="Ausblenden (steht dann unter „Ausgeblendet“)"
+        data-tip="Ausblenden"
+        @click="emit('hide', job)"
+      >
+        <AppIcon name="eye-off" :size="13" />
+      </button>
+    </div>
     <div v-if="!isDone(job) && canWorkOn(job, user)" class="task__actions" @click.stop>
       <button
         v-if="canStart(job, user)"

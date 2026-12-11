@@ -115,6 +115,21 @@ export function useJobActions(onChanged: (job?: Job) => unknown) {
       )
   }
 
+  /** Abgeschlossene Arbeit ausblenden – sie steht dann unter "Ausgeblendet". */
+  const hide = (job: Job) =>
+    run(
+      job,
+      () => jobsApi.hide(job.id),
+      () => `„${job.title}“ ist ausgeblendet – zu finden unter „Ausgeblendet“.`,
+    )
+
+  const unhide = (job: Job) =>
+    run(
+      job,
+      () => jobsApi.unhide(job.id),
+      () => `„${job.title}“ wird wieder angezeigt.`,
+    )
+
   /** Nach dem Abschluss: koennen Folgearbeiten vorgezogen werden? */
   async function offerFollowUp(job: Job): Promise<void> {
     if (!job.scheduled) return
@@ -132,5 +147,17 @@ export function useJobActions(onChanged: (job?: Job) => unknown) {
     }
   }
 
-  return { busyId, followUp, start, pause, keepPaused, toTodo, complete, reopen, offerFollowUp }
+  return {
+    busyId,
+    followUp,
+    start,
+    pause,
+    keepPaused,
+    toTodo,
+    complete,
+    reopen,
+    hide,
+    unhide,
+    offerFollowUp,
+  }
 }

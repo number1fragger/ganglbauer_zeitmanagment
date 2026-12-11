@@ -22,7 +22,12 @@ function homeFor(auth: ReturnType<typeof useAuthStore>): string {
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
-    { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { public: true } },
+    {
+      path: '/login',
+      name: 'login',
+      component: () => import('@/views/LoginView.vue'),
+      meta: { public: true },
+    },
     {
       path: '/',
       component: () => import('@/layouts/AppShell.vue'),
@@ -49,12 +54,22 @@ const router = createRouter({
           meta: { roles: ['arbeiter', 'lehrling'] },
         },
         {
+          path: 'ausgeblendet',
+          name: 'hidden',
+          component: () => import('@/views/HiddenView.vue'),
+        },
+        {
           path: 'auswertung',
           name: 'report',
           component: () => import('@/views/ReportView.vue'),
           meta: { roles: planners },
         },
-        { path: 'benutzer', name: 'users', component: () => import('@/views/UsersView.vue'), meta: { roles: ['chef'] } },
+        {
+          path: 'benutzer',
+          name: 'users',
+          component: () => import('@/views/UsersView.vue'),
+          meta: { roles: ['chef'] },
+        },
       ],
     },
     {

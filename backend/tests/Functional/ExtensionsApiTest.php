@@ -626,6 +626,11 @@ final class ExtensionsApiTest extends ApiTestCase
         $saved = $this->api('PUT', "/api/users/{$this->worker->getId()}", $this->chef, ['firstName' => 'Anton', 'lastName' => 'Huber', 'role' => 'arbeiter', 'weeklyHours' => 30.5, 'workDays' => $hours]);
         self::assertSame($hours, $saved['workDays']);
         $this->api('PUT', "/api/users/{$this->worker->getId()}", $this->chef, ['firstName' => 'Anton', 'lastName' => 'Huber', 'role' => 'arbeiter', 'workDays' => ['1' => ['start' => '15:00', 'end' => '07:30']]], 422);
+        // Nur innerhalb der normalen Arbeitszeit und nur an Arbeitstagen.
+        foreach ([['1' => ['start' => '07:00', 'end' => '15:00']], ['5' => ['start' => '07:30', 'end' => '14:00']], ['6' => ['start' => '08:00', 'end' => '12:00']]] as $outside) {
+            $this->api('PUT', "/api/users/{$this->worker->getId()}", $this->chef, ['firstName' => 'Anton', 'lastName' => 'Huber', 'role' => 'arbeiter', 'workDays' => $outside], 422);
+        }
+        $this->api('POST', '/api/users', $this->chef, ['username' => 'teilzeit', 'password' => 'geheim123', 'firstName' => 'Tina', 'lastName' => 'Teil', 'role' => 'arbeiter', 'weeklyHours' => 20, 'workDays' => ['1' => ['start' => '08:00', 'end' => '12:00'], '6' => null]], 201);
 
         // 3 h ab Montag 13:00 enden fuer ihn erst Dienstag 08:30 (Feierabend 15:00).
         $job = $this->createJob(['title' => 'Hydraulik', 'startsAt' => '2026-09-28T13:00:00+02:00', 'durationMinutes' => 180]);
@@ -657,5 +662,39 @@ final class ExtensionsApiTest extends ApiTestCase
         self::assertNull($changed['freeUntil']);
 
         $this->api('POST', '/api/work-requests', $this->worker, ['neededAt' => '2026-09-30T07:30:00+02:00', 'freeUntil' => '2026-09-29T17:00:00+02:00'], 422);
+    }
+
+    /** Abgeschlossene Auftraege pro Auftrag ausblenden und unter "Ausgeblendet" wieder einblenden. */
+    public function testHideCompletedJob(): void
+    {
+        $this->at('2026-09-28 08:00');
+        $job = $this->createJob(['title' => 'Mähdrescher', 'startsAt' => '2026-09-28T08:00:00+02:00', 'minutes' => 60]);
+        $calendar = '/api/jobs?from=2026-09-27T22:00:00Z&to=2026-09-28T22:00:00Z';
+
+        // Offene Arbeit kann nicht ausgeblendet werden.
+        $this->api('POST', "/api/jobs/{$job['id']}/hide", $this->worker, expected: 409);
+
+        $this->api('POST', "/api/jobs/{$job['id']}/complete", $this->worker);
+        $this->api('POST', "/api/jobs/{$job['id']}/hide", $this->otherWorker, expected: 403);
+        $hidden = $this->api('POST', "/api/jobs/{$job['id']}/hide", $this->worker);
+        self::assertNotNull($hidden['hiddenAt']);
+
+        // Weg aus Kalender, "Meine Arbeiten" und Aufgaben – fuer alle.
+        self::assertSame([], $this->api('GET', $calendar, $this->chef));
+        self::assertSame([], $this->api('GET', '/api/jobs/mine', $this->worker));
+        self::assertNotContains($job['id'], array_column($this->api('GET', '/api/jobs/board', $this->chef), 'id'));
+
+        // Unter "Ausgeblendet": Chef sieht alle, Arbeiter nur die eigenen.
+        self::assertSame([$job['id']], array_column($this->api('GET', '/api/jobs/hidden', $this->chef), 'id'));
+        self::assertSame([$job['id']], array_column($this->api('GET', '/api/jobs/hidden', $this->worker), 'id'));
+        self::assertSame([], $this->api('GET', '/api/jobs/hidden', $this->otherWorker));
+
+        // Wieder einblenden.
+        self::assertNull($this->api('DELETE', "/api/jobs/{$job['id']}/hide", $this->secretary)['hiddenAt']);
+        self::assertSame([$job['id']], array_column($this->api('GET', $calendar, $this->chef), 'id'));
+
+        // Wieder oeffnen blendet ebenfalls ein.
+        $this->api('POST', "/api/jobs/{$job['id']}/hide", $this->chef);
+        self::assertNull($this->api('POST', "/api/jobs/{$job['id']}/reopen", $this->chef)['hiddenAt']);
     }
 }

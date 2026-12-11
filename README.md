@@ -42,7 +42,7 @@ Läuft im Browser auf PC, Tablet und Handy, ohne Installation auf den Geräten.
 | 🔔 | **Meldungen**: neue Arbeit für den Mechaniker, Zeitüberschreitung für Chef, Sekretärin und Mechaniker | Niemand übersieht etwas |
 | ➕ | **Eigene Aufgabe** anlegen und gleich starten | Auch Arbeit „zwischendurch“ steht im Kalender |
 | 🕒 | **Eigene Arbeitszeit** pro Mitarbeiter, z. B. Teilzeit Mo–Do bis 15:00 | Kalender, Planung und Zeiterfassung halten sich an seinen Feierabend |
-| 👁️ | **Abgeschlossene ausblenden** mit einem Klick, im Kalender und unter „Meine Arbeiten“ | Mehr Übersicht |
+| 👁️ | **Abgeschlossene ausblenden** pro Auftrag, eigener Menüpunkt **„Ausgeblendet“** zum Wiederfinden | Mehr Übersicht, nichts geht verloren |
 | 📊 | **Auswertung** der Ist-Zeit je Mitarbeiter, je Tag und je Auftrag | Grundlage für Abrechnung und Kalkulation |
 | 🖥️ | **Übersicht-Konto** für einen Bildschirm in der Werkstatt | Alle sehen den Plan, niemand kann ihn versehentlich ändern |
 | 🌙 | Hell- und Dunkelmodus, Handy-Ansicht | Angenehm in Büro und Halle |
@@ -97,9 +97,10 @@ Läuft im Browser auf PC, Tablet und Handy, ohne Installation auf den Geräten.
      Groß- oder Kleinschreibung spielt beim Anmelden keine Rolle.
    - Vorname, Nachname und Rolle angeben.
    - Wochenstunden angeben: Sie bestimmen die Auslastungsanzeige im Kalender.
-   - **Eigene Arbeitszeit** (nur Arbeiter und Lehrlinge), z. B. Teilzeit: Häkchen setzen und pro
-     Wochentag Beginn und Feierabend eintragen oder den Tag frei lassen – etwa Mo–Do bis 15:00,
-     Freitag normal. Kalender, Planung und Zeiterfassung richten sich danach: Seine Spalte ist ab
+   - **Andere Arbeitszeiten** (nur Arbeiter und Lehrlinge), z. B. Teilzeit: Häkchen setzen und für
+     Montag bis Freitag jeweils Beginn und Feierabend eintragen oder den Tag frei lassen – etwa
+     Mo–Do bis 15:00, Freitag normal. Möglich ist nur, was innerhalb der normalen Arbeitszeit liegt
+     (Mo–Do 07:30–17:00, Fr 07:30–13:15). Ohne Häkchen gelten die normalen Arbeitszeiten. Kalender, Planung und Zeiterfassung richten sich danach: Seine Spalte ist ab
      15:00 grau, Termine laufen über seinen Feierabend in den nächsten Tag, die Zeit stoppt um 15:00.
      Die Mittagspause gilt wie für alle.
    - Ein Startpasswort mit mindestens 8 Zeichen vergeben und der Person mitteilen.
@@ -232,7 +233,7 @@ Nach dem Anmelden öffnet sich **Meine Arbeiten**, die eigene Liste für heute u
 | **Brauche Arbeit** | Meldet der Planung, ab wann man frei ist: einer der nächsten Werktage oder unter „Anderer Tag“ jeder Werktag bis 12 Wochen voraus, früh oder Nachmittag. Optional **„Frei bis“**, z. B. nächste Woche Mittwoch – dann weiß die Planung, wie viel Arbeit es braucht. |
 | **Eigene Aufgabe anfangen** | Titel eingeben (Stunden optional), **Jetzt starten**: die Zeit läuft und die Aufgabe steht ab jetzt im Kalender. „Nur anlegen“ legt sie ohne Termin für die Planung ab – starten kann man sie, sobald sie eingeplant ist. |
 | **Zurück in To-do** | Bei einer begonnenen, pausierten Arbeit: Der Termin wird entfernt, die Arbeit steht wieder in der To-do-Liste – mit „Rest“. Wird sie neu eingeplant, wird **nur noch die Restzeit** eingeplant (4 h geplant, 1,5 h gearbeitet → 2,5 h). Die erfasste Zeit bleibt. |
-| **Ausblenden** | Blendet „Heute abgeschlossen“ aus bzw. wieder ein (merkt sich der Browser). |
+| **Ausblenden** | Bei einem abgeschlossenen Auftrag (Auge-Knopf auf der Karte oder im Auftrag): Er verschwindet für alle aus Kalender, Aufgaben und „Meine Arbeiten“. Im Menü unter **„Ausgeblendet“** stehen alle ausgeblendeten Aufträge, dort lassen sie sich **wieder einblenden**. „Wieder öffnen“ blendet ebenfalls ein. |
 
 - **Anstempeln nur laut Kalender:** Starten geht nur bei Aufträgen, die im eigenen Kalender
   eingetragen sind. Ein zugeteilter Auftrag ohne Termin zeigt „noch nicht im Kalender – Start nach

@@ -277,6 +277,37 @@ final class JobController extends AbstractApiController
         return $this->withWarnings($job, shift: $shift);
     }
 
+    /** Ausgeblendete abgeschlossene Arbeiten (Arbeiter: nur die eigenen). */
+    #[Route('/hidden', name: 'api_jobs_hidden', methods: ['GET'])]
+    public function hidden(): JsonResponse
+    {
+        $person = $this->isGranted('ROLE_UEBERSICHT') ? null : $this->currentUser();
+
+        return $this->serialized($this->jobs->findHidden($person), self::GROUPS);
+    }
+
+    /** Abgeschlossene Arbeit ausblenden – fuer alle, bis sie wieder eingeblendet wird. */
+    #[Route('/{id}/hide', name: 'api_jobs_hide', methods: ['POST'], requirements: ['id' => '\d+'])]
+    #[IsGranted(JobVoter::WORK, 'job')]
+    public function hide(Job $job): JsonResponse
+    {
+        $job->hide();
+        $this->em->flush();
+
+        return $this->serialized($job, self::GROUPS);
+    }
+
+    /** Ausgeblendete Arbeit wieder anzeigen. */
+    #[Route('/{id}/hide', name: 'api_jobs_unhide', methods: ['DELETE'], requirements: ['id' => '\d+'])]
+    #[IsGranted(JobVoter::WORK, 'job')]
+    public function unhide(Job $job): JsonResponse
+    {
+        $job->unhide();
+        $this->em->flush();
+
+        return $this->serialized($job, self::GROUPS);
+    }
+
     #[Route('/{id}', name: 'api_jobs_delete', methods: ['DELETE'], requirements: ['id' => '\d+'])]
     #[IsGranted('ROLE_SEKRETAERIN')]
     public function delete(Job $job): JsonResponse

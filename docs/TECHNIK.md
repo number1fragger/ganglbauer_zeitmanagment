@@ -119,6 +119,7 @@ Tests: `./dev.sh test`
 | Kalender       | alle¹        | Links die To-do-Liste (Aufträge ohne Termin), rechts Tag/Woche/Monat. Drag & Drop zum Einplanen, mobil als Liste |
 | Aufgaben       | alle¹        | Kanban (Offen / In Bearbeitung / Abgeschlossen), Suche und Filter      |
 | Meine Arbeiten | Arbeiter, Lehrling | Starten (nur mit Termin), Pausieren, Fortsetzen, Abschließen, eigene Aufgabe anfangen, „Brauche Arbeit“ (optional „frei bis“), Abgeschlossene ausblenden |
+| Ausgeblendet | alle (Arbeiter: nur eigene) | Ausgeblendete abgeschlossene Aufträge suchen und wieder einblenden |
 | Auswertung     | Sekretärin+ | Ist-Zeit je Arbeiter, je Tag und aufwändigste Aufträge                 |
 
 Hell/Dunkel/System lässt sich unten in der Seitenleiste (mobil oben) umschalten. Die Wahl
@@ -189,7 +190,8 @@ Kalenderkarten zeigen dazu keinen Hinweis mehr (nur noch der Auftragsdialog beim
 
 **Eigene Arbeitszeit (Teilzeit):** `user.work_days` (JSON, `{"1": {"start": "07:30", "end":
 "15:00"}, …, "5": null}`; `null` = Zeiten der Werkstatt) überschreibt pro Person die Arbeitstage;
-Pausen gelten für alle. Alle Funktionen in `WorkingHours` nehmen dafür optional `$days`
+Pausen gelten für alle. Nur Arbeitstage der Werkstatt und nur innerhalb ihrer Zeiten
+(`WorkingHours::invalidWorkDays`, im Dialog zusätzlich `min`/`max` und eine Prüfung vor dem Speichern). Alle Funktionen in `WorkingHours` nehmen dafür optional `$days`
 (`User::workingDays()`, für einen Auftrag die des Zuständigen: `Job::workingDays()`): Ende aus Dauer,
 Dauer, `guardSchedule`, Vorschau, Verschieben (`Booking::$days`), „frei ab“, Feierabend der
 Zeiterfassung (`TimeEntry::autoCloseAt`, `assertNotAfterHours`) und Mittagspause. Im Frontend
@@ -407,6 +409,8 @@ Migrationen liegen in `backend/migrations/`:
   `work_request.free_until`. Es werden keine Daten geändert.
 - `Version20261211090000` ergänzt `user.work_days` (eigene Arbeitszeit, Standard `NULL` = Werkstatt)
   und `notification.dismissed` (Standard 0). Es werden keine Daten geändert.
+- `Version20261211120000` ergänzt `job.hidden_at` (ausgeblendet, Standard `NULL` = sichtbar). Es
+  werden keine Daten geändert.
 
 Beim Docker-Start läuft die Migration automatisch, lokal:
 
@@ -437,6 +441,8 @@ JWT-Schlüssel selbst unter `backend/var/jwt-test/`.
 | POST        | `/api/jobs/{id}/pause`                    | Eingeteilte²    | Pausieren (eigener Abschnitt; Planung: alle); in der Mittagspause: nicht von selbst weiterlaufen |
 | POST        | `/api/jobs/{id}/todo`                     | Eingeteilte²    | Begonnene, pausierte Arbeit zurück in die To-do-Liste (Planung: jede nicht laufende) |
 | POST        | `/api/jobs/{id}/complete`, `/reopen`      | Eingeteilte²    | Abschließen bzw. wieder öffnen         |
+| POST/DELETE | `/api/jobs/{id}/hide`                     | Eingeteilte²    | Abgeschlossene ausblenden bzw. wieder einblenden (`hiddenAt`) |
+| GET         | `/api/jobs/hidden`                        | alle (Arbeiter: eigene) | Ausgeblendete Aufträge         |
 | GET/POST    | `/api/jobs/{id}/follow-up`                | Eingeteilte² / Sekretärin+ | Umplanungsvorschlag ansehen / anwenden |
 | POST        | `/api/time/stop`                          | alle            | Eigene laufende Zeiterfassung stoppen  |
 | PUT         | `/api/me/preferences`                     | alle            | Farbschema (light/dark/system)         |

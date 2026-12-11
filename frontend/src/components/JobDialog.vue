@@ -658,6 +658,21 @@ defineExpose({ canDelete: computed(() => editing.value && canEdit.value), remove
             >
               <AppIcon name="reopen" :size="14" /> Wieder öffnen
             </button>
+            <button
+              v-if="done && canWorkOn(current, auth.user)"
+              type="button"
+              class="btn btn--outline"
+              :disabled="actions.busyId.value !== null"
+              :title="
+                current.hiddenAt
+                  ? 'Wieder in Kalender und Listen anzeigen'
+                  : 'Aus Kalender und Listen ausblenden – bleibt unter „Ausgeblendet“'
+              "
+              @click="current.hiddenAt ? actions.unhide(current) : actions.hide(current)"
+            >
+              <AppIcon :name="current.hiddenAt ? 'eye' : 'eye-off'" :size="14" />
+              {{ current.hiddenAt ? 'Wieder einblenden' : 'Ausblenden' }}
+            </button>
           </div>
         </section>
       </div>

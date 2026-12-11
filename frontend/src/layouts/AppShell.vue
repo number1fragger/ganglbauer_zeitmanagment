@@ -47,6 +47,13 @@ const items = computed<NavItem[]>(() =>
       mobile: true,
     },
     {
+      name: 'hidden',
+      label: 'Ausgeblendet',
+      icon: 'eye-off' as const,
+      show: true,
+      mobile: false,
+    },
+    {
       name: 'report',
       label: 'Auswertung',
       icon: 'chart' as const,

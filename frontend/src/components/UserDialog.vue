@@ -26,6 +26,8 @@ const form = reactive({
 /**
  * Eigene Arbeitszeit (z. B. Teilzeit: Mo–Do bis 15:00, Freitag normal).
  * Vorbelegt mit der Arbeitszeit der Werkstatt; Mittagspause gilt fuer alle.
+ * Nur an Arbeitstagen der Werkstatt und nur innerhalb ihrer Zeiten
+ * (prueft das Backend genauso).
  */
 const DAY_NAMES = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag']
 const workshopDays = workingHours.value?.days ?? {}
@@ -38,11 +40,14 @@ const week = reactive(
     return {
       key,
       name,
-      works: own !== undefined ? own !== null : !!base,
+      works: !!base && (own !== undefined ? own !== null : true),
       start: own?.start ?? base?.start ?? '07:30',
       end: own?.end ?? base?.end ?? '17:00',
-      // Wochenende nur zeigen, wenn dort gearbeitet wird.
-      shown: !!base || !!own,
+      /** Normale Arbeitszeit des Tages – die eigene muss darin liegen. */
+      min: base?.start ?? '',
+      max: base?.end ?? '',
+      // Nur Arbeitstage der Werkstatt (Mo–Fr).
+      shown: !!base,
     }
   }),
 )
@@ -51,9 +56,22 @@ const showsHours = computed(() => worksInWorkshop(form.role))
 function workDays(): WorkDays | null {
   if (!showsHours.value || !ownHours.value) return null
   return Object.fromEntries(
-    week.map((d) => [d.key, d.works ? { start: d.start, end: d.end } : null]),
+    week.map((d) => [d.key, d.shown && d.works ? { start: d.start, end: d.end } : null]),
   )
 }
+
+/** Fehler in der eigenen Arbeitszeit – oder ''. */
+const hoursError = computed(() => {
+  if (!showsHours.value || !ownHours.value) return ''
+  for (const day of week) {
+    if (!day.shown || !day.works) continue
+    if (!day.start || !day.end) return `${day.name}: bitte Beginn und Ende angeben.`
+    if (day.end <= day.start) return `${day.name}: Das Ende muss nach dem Beginn liegen.`
+    if (day.start < day.min || day.end > day.max)
+      return `${day.name}: nur innerhalb der normalen Arbeitszeit (${day.min}–${day.max}) möglich.`
+  }
+  return ''
+})
 const hoursPreview = computed(() => {
   const days = workDays()
   return days ? describeWorkDays(days) || 'keine Arbeitstage' : ''
@@ -118,6 +136,10 @@ async function remove(): Promise<void> {
 }
 
 async function save(): Promise<void> {
+  if (hoursError.value) {
+    error.value = hoursError.value
+    return
+  }
   const input: UserInput = {
     firstName: isViewer.value ? '' : form.firstName,
     lastName: isViewer.value ? '' : form.lastName,
@@ -202,7 +224,7 @@ async function save(): Promise<void> {
       <fieldset v-if="showsHours" class="user-form__hours">
         <label class="user-form__active">
           <input v-model="ownHours" type="checkbox" />
-          Eigene Arbeitszeit (z. B. Teilzeit) – sonst gilt die der Werkstatt
+          Andere Arbeitszeiten für diese Person (z. B. Teilzeit) – sonst gelten die normalen
         </label>
         <template v-if="ownHours">
           <div v-for="day in week.filter((d) => d.shown)" :key="day.key" class="user-form__day">
@@ -216,6 +238,8 @@ async function save(): Promise<void> {
                 class="input"
                 type="time"
                 step="900"
+                :min="day.min"
+                :max="day.max"
                 required
                 :aria-label="`${day.name} Beginn`"
               />
@@ -225,15 +249,18 @@ async function save(): Promise<void> {
                 class="input"
                 type="time"
                 step="900"
+                :min="day.min"
+                :max="day.max"
                 required
                 :aria-label="`${day.name} Feierabend`"
               />
             </template>
             <span v-else class="field__hint">frei</span>
           </div>
+          <p v-if="hoursError" class="form-error" role="alert">{{ hoursError }}</p>
           <p class="field__hint">
-            {{ hoursPreview }} · die Mittagspause gilt wie für alle. Kalender, Planung und
-            Zeiterfassung richten sich danach.
+            {{ hoursPreview }} · nur innerhalb der normalen Arbeitszeit, die Mittagspause gilt wie
+            für alle. Kalender, Planung und Zeiterfassung richten sich danach.
           </p>
         </template>
       </fieldset>

@@ -33,6 +33,7 @@ class JobRepository extends ServiceEntityRepository
             ->andWhere('j.startsAt IS NOT NULL')
             ->andWhere('j.startsAt < :to')
             ->andWhere('j.endsAt > :from')
+            ->andWhere('j.hiddenAt IS NULL')
             ->setParameter('from', $from)
             ->setParameter('to', $to)
             ->orderBy('j.startsAt', 'ASC');
@@ -55,6 +56,7 @@ class JobRepository extends ServiceEntityRepository
         return $this->withRelations()
             ->andWhere('j.assignee = :user OR j.apprentice = :user')
             ->andWhere('j.status != :done OR j.completedAt >= :dayStart')
+            ->andWhere('j.hiddenAt IS NULL')
             ->setParameter('user', $user)
             ->setParameter('dayStart', $dayStart)
             ->setParameter('done', JobStatus::Done)
@@ -74,6 +76,7 @@ class JobRepository extends ServiceEntityRepository
     {
         $qb = $this->withRelations()
             ->andWhere('j.status != :done OR j.completedAt >= :doneSince')
+            ->andWhere('j.hiddenAt IS NULL')
             ->setParameter('done', JobStatus::Done)
             ->setParameter('doneSince', $doneSince)
             ->orderBy('j.createdAt', 'DESC');
@@ -89,6 +92,26 @@ class JobRepository extends ServiceEntityRepository
         if (null !== $search && '' !== trim($search)) {
             $qb->andWhere('LOWER(j.title) LIKE :q OR LOWER(j.customer) LIKE :q OR LOWER(j.description) LIKE :q')
                 ->setParameter('q', '%'.mb_strtolower(addcslashes(trim($search), '%_')).'%');
+        }
+
+        return $qb->getQuery()->getResult();
+    }
+
+    /**
+     * Ausgeblendete (abgeschlossene) Arbeiten, zuletzt ausgeblendete zuerst.
+     * Mit $person nur die, bei denen sie zustaendig oder zweite Person ist.
+     *
+     * @return Job[]
+     */
+    public function findHidden(?User $person = null): array
+    {
+        $qb = $this->withRelations()
+            ->andWhere('j.hiddenAt IS NOT NULL')
+            ->orderBy('j.hiddenAt', 'DESC')
+            ->addOrderBy('j.id', 'DESC');
+
+        if (null !== $person) {
+            $qb->andWhere('j.assignee = :person OR j.apprentice = :person')->setParameter('person', $person);
         }
 
         return $qb->getQuery()->getResult();
